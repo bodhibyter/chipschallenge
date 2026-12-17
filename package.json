@@ -1,0 +1,23 @@
+{
+  "name": "chipspace-3d",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "A 3D browser reimagining of the classic tile-based puzzle game Chip's Challenge.",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "build": "vite build",
+    "preview": "vite preview --host 127.0.0.1",
+    "test": "node --test tests/*.test.js"
+  },
+  "dependencies": {
+    "@fontsource/chakra-petch": "^5.2.7",
+    "@fontsource/jetbrains-mono": "^5.2.8",
+    "@fontsource/space-grotesk": "^5.2.10",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.58.2",
+    "vite": "^8.4.4"
+  }
+}

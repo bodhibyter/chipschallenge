@@ -1,0 +1,587 @@
+import './styles.css';
+import '@fontsource/chakra-petch/latin-500.css';
+import '@fontsource/chakra-petch/latin-600.css';
+import '@fontsource/chakra-petch/latin-700.css';
+import '@fontsource/space-grotesk/latin-400.css';
+import '@fontsource/space-grotesk/latin-500.css';
+import '@fontsource/space-grotesk/latin-600.css';
+import '@fontsource/space-grotesk/latin-700.css';
+import '@fontsource/jetbrains-mono/latin-400.css';
+import '@fontsource/jetbrains-mono/latin-600.css';
+
+import { ChipEngine, INPUT } from './game/chipengine.js';
+import { LEVELS, LEVEL_COUNT } from './game/levels.js';
+import { loadProgress, saveProgress, recordCompletion } from './game/progress.js';
+import { World } from './world/world.js';
+import { GameAudio } from './game/audio.js';
+import { GameUI } from './ui/ui.js';
+
+const stageEl = document.getElementById('stage');
+const progress = loadProgress();
+const audio = new GameAudio({ muted: progress.muted });
+const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+
+const TICKS_PER_SECOND = 60;
+const TICK_MS = 1000 / TICKS_PER_SECOND;
+const MAX_TICKS_PER_FRAME = 8;
+const WAIT_BEAT_MS = 220;
+
+let engine = null;
+let world = null;
+let ui = null;
+let mode = 'loading'; // loading | title | intro | playing | paused | death | win | fatal
+let levelIndex = 0;
+let definition = null;
+let accumulator = 0;
+let lastFrame = 0;
+let waitUntil = 0;
+
+const inputHeld = new Set();
+const inputPulse = new Set();
+const DIR_KEYS = {
+  ArrowUp: 'up',
+  KeyW: 'up',
+  ArrowLeft: 'left',
+  KeyA: 'left',
+  ArrowDown: 'down',
+  KeyS: 'down',
+  ArrowRight: 'right',
+  KeyD: 'right',
+};
+
+const BOOT_KEYS = {
+  Flippers: 'flippers',
+  FireBoots: 'fire',
+  IceSkates: 'ice',
+  SuctionBoots: 'suction',
+};
+
+const SOUND_ACTIONS = {
+  CantMove: 'bump',
+  LockOpened: 'door',
+  SocketOpened: 'select',
+  ButtonPressed: 'select',
+  TileEmptied: 'push',
+  WallCreated: 'push',
+  BlueWallCleared: 'bump',
+  TrapEntered: 'bump',
+  BombExplosion: 'bomb',
+  WaterSplash: 'wade',
+  SkatingForward: 'step',
+  SkatingTurn: 'step',
+  Sliding: 'step',
+  SlideWalking: 'step',
+  IceWalking: 'step',
+  WaterWalking: 'wade',
+  FireWalking: 'scorch',
+  WallPopup: 'bump',
+  Teleporting: 'teleportOut',
+  Derezz: 'glitchMove',
+  TimeLow: 'uiClick',
+  BootsStolen: 'bump',
+};
+
+const CAUSE_BY_REASON = {
+  Drowned: 'water',
+  Burned: 'fire',
+  Bombed: 'glitch',
+  Collided: 'glitch',
+  Eaten: 'glitch',
+  TimeOut: 'glitch',
+  NotOkay: 'glitch',
+};
+
+function unlockAudio() {
+  if (audio.ctx) return;
+  audio.init();
+}
+
+function uiState(raw) {
+  const required = definition?.requiredChips ?? raw.field.requiredChips;
+  return {
+    chipsCollected: Math.min(raw.chips, required),
+    chipsTotal: required,
+    moves: raw.steps,
+    keys: {
+      r: raw.keys[1],
+      b: raw.keys[0],
+      g: raw.keys[2],
+      y: raw.keys[3],
+    },
+    boots: {
+      flippers: raw.boots.flippers,
+      fire: raw.boots.fireBoots,
+      suction: raw.boots.suctionBoots,
+      ice: raw.boots.iceSkates,
+    },
+    time: raw.time,
+    timeLimit: definition?.timeLimit ?? raw.field.timeLimit,
+    timeLeftMs: (definition?.timeLimit ?? raw.field.timeLimit) > 0
+      ? Math.max(0, (definition?.timeLimit ?? raw.field.timeLimit) * 1000 - raw.time * 1000 / TICKS_PER_SECOND)
+      : null,
+  };
+}
+
+function elapsedMs() {
+  return engine && engine.state ? engine.state.time * 1000 / TICKS_PER_SECOND : 0;
+}
+
+function randomSeed() {
+  if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
+    const words = new Uint32Array(2);
+    crypto.getRandomValues(words);
+    return [words[0], words[1]];
+  }
+  return [Math.floor(Math.random() * 0x100000000), Math.floor(Math.random() * 0x100000000)];
+}
+
+function clearInputs() {
+  inputHeld.clear();
+  inputPulse.clear();
+}
+
+function inputMask() {
+  let mask = 0;
+  const add = (dir) => {
+    if (dir === 'up') mask |= INPUT.UP;
+    else if (dir === 'left') mask |= INPUT.LEFT;
+    else if (dir === 'down') mask |= INPUT.DOWN;
+    else if (dir === 'right') mask |= INPUT.RIGHT;
+  };
+  for (const dir of inputHeld) add(dir);
+  for (const dir of inputPulse) add(dir);
+  return mask;
+}
+
+function playHookSound(name) {
+  if (name === 'PlayerStep') {
+    audio.step();
+    return;
+  }
+  if (name === 'MonsterStep') {
+    audio.glitchMove();
+    return;
+  }
+  const action = SOUND_ACTIONS[name];
+  if (!action) return;
+  switch (action) {
+    case 'bump': audio.bump(); break;
+    case 'door': audio.door(); break;
+    case 'select': audio.select(); break;
+    case 'push': audio.push(); break;
+    case 'bomb': audio.sink('fire'); break;
+    case 'wade': audio.wade(); break;
+    case 'step': audio.step(); break;
+    case 'scorch': audio.scorch(); break;
+    case 'teleportOut': audio.teleportOut(); break;
+    case 'glitchMove': audio.glitchMove(); break;
+    case 'uiClick': audio.uiClick(); break;
+    default: break;
+  }
+}
+
+function pickupSound(item) {
+  const name = String(item || '');
+  if (name.includes('Chip')) audio.chip();
+  else if (name.includes('Key')) audio.key();
+  else if (BOOT_KEYS[name]) audio.boot(BOOT_KEYS[name]);
+}
+
+function handleAudioAndMetaEvents(events) {
+  if (!events || !events.length || !engine) return;
+  const playerId = engine.state.playerId;
+  for (const event of events) {
+    switch (event.type) {
+      case 'ItemPickup':
+        pickupSound(event.item);
+        break;
+      case 'EntityTeleport':
+        if (event.entity === playerId) audio.teleportArrive();
+        break;
+      default:
+        break;
+    }
+  }
+}
+
+function finishWin() {
+  if (mode !== 'playing') return;
+  const raw = engine.state;
+  const state = uiState(raw);
+  const result = recordCompletion(progress, levelIndex, {
+    moves: state.moves,
+    timeMs: elapsedMs(),
+    timeLimitSec: definition.timeLimit,
+  });
+  saveProgress(progress);
+  mode = 'win';
+  world.setPaused(true);
+  audio.win();
+  world.nativeWinEffect(raw);
+  ui.setChromeVisible(false);
+  ui.showWin({
+    levelIndex,
+    definition,
+    state,
+    result,
+    elapsedMs: elapsedMs(),
+    isFinal: levelIndex === LEVEL_COUNT - 1,
+  });
+}
+
+function finishDeath(reason) {
+  if (mode !== 'playing') return;
+  const raw = engine.state;
+  const state = uiState(raw);
+  const cause = CAUSE_BY_REASON[reason] || 'glitch';
+  mode = 'death';
+  world.setPaused(true);
+  audio.death(cause);
+  world.nativeDeathEffect(raw, cause);
+  ui.setChromeVisible(false);
+  ui.showDeath({ cause, reason }, {
+    moves: state.moves,
+    chipsCollected: state.chipsCollected,
+    chipsTotal: state.chipsTotal,
+    elapsedMs: elapsedMs(),
+  });
+}
+
+function runTick(mask) {
+  const result = engine.tick(mask);
+  const raw = result.state;
+  const events = result.events || [];
+  world.handleNativeEvents(events, raw);
+  handleAudioAndMetaEvents(events);
+
+  const gameOver = events.find((event) => event.type === 'GameOver');
+  if (gameOver) {
+    if (gameOver.reason === 'LevelComplete') finishWin();
+    else finishDeath(gameOver.reason);
+    return;
+  }
+  if (mode === 'playing') ui.updateHud(uiState(raw));
+}
+
+function loadAttempt(index) {
+  levelIndex = index;
+  definition = LEVELS[index];
+  const [seedHi, seedLo] = randomSeed();
+  engine.loadLevel(definition.dto, seedHi, seedLo);
+  clearInputs();
+  waitUntil = 0;
+  accumulator = 0;
+  world.setPaused(false);
+  world.loadNativeLevel(engine.state, definition, { attract: false });
+}
+
+function enterLevel(index) {
+  if (index < 0 || index >= LEVEL_COUNT) return;
+  if (index > progress.unlocked) return;
+  clearInputs();
+  levelIndex = index;
+  definition = LEVELS[index];
+  const [seedHi, seedLo] = randomSeed();
+  engine.loadLevel(definition.dto, seedHi, seedLo);
+  waitUntil = 0;
+  accumulator = 0;
+  world.setPaused(false);
+  world.loadNativeLevel(engine.state, definition, { attract: false });
+  mode = 'intro';
+  ui.setChromeVisible(false);
+  ui.showIntro(index, definition, definition.requiredChips);
+}
+
+function startAttempt() {
+  if (mode !== 'intro') return;
+  mode = 'playing';
+  accumulator = 0;
+  lastFrame = performance.now();
+  clearInputs();
+  waitUntil = 0;
+  ui.hideIntro();
+  ui.setChromeVisible(true);
+  ui.showHud(levelIndex, definition, uiState(engine.state));
+  audio.levelStart();
+}
+
+function retryAttempt() {
+  if (!definition || mode === 'title' || mode === 'loading' || mode === 'fatal') return;
+  ui.hideAllOverlays();
+  loadAttempt(levelIndex);
+  mode = 'playing';
+  lastFrame = performance.now();
+  ui.setChromeVisible(true);
+  ui.showHud(levelIndex, definition, uiState(engine.state));
+  audio.levelStart();
+}
+
+function pauseGame() {
+  if (mode !== 'playing') return;
+  mode = 'paused';
+  clearInputs();
+  accumulator = 0;
+  world.setPaused(true);
+  audio.pause();
+  ui.setChromeVisible(false);
+  ui.showPause(levelIndex, definition, uiState(engine.state));
+}
+
+function resumeGame() {
+  if (mode !== 'paused') return;
+  mode = 'playing';
+  ui.hidePause();
+  ui.setChromeVisible(true);
+  world.setPaused(false);
+  clearInputs();
+  accumulator = 0;
+  lastFrame = performance.now();
+}
+
+function loadAttractLevel() {
+  const def = LEVELS[0];
+  engine.loadLevel(def.dto, 0x12345678, 0x9abcdef0);
+  world.setPaused(false);
+  world.loadNativeLevel(engine.state, def, { attract: true });
+  accumulator = 0;
+}
+
+function backToTitle({ focus = true } = {}) {
+  clearInputs();
+  mode = 'title';
+  accumulator = 0;
+  world.setPaused(false);
+  loadAttractLevel();
+  ui.setChromeVisible(false);
+  ui.showTitle(progress, { focus });
+}
+
+function nextSector() {
+  if (levelIndex < LEVEL_COUNT - 1) enterLevel(levelIndex + 1);
+  else backToTitle({ focus: true });
+}
+
+function waitBeat() {
+  if (mode !== 'playing') return;
+  waitUntil = performance.now() + WAIT_BEAT_MS;
+  inputPulse.clear();
+  audio.wait();
+}
+
+function toggleMute() {
+  const muted = audio.toggleMuted();
+  progress.muted = muted;
+  saveProgress(progress);
+  ui.setMuteUI(muted);
+}
+
+function gameFrame(now) {
+  requestAnimationFrame(gameFrame);
+  if (!world || !engine || !engine.state) return;
+  const dt = Math.min(Math.max(0, now - lastFrame), 250);
+  lastFrame = now;
+
+  if (mode === 'playing') {
+    accumulator += dt;
+    let ticks = 0;
+    const suppressed = now < waitUntil;
+    while (accumulator >= TICK_MS && ticks < MAX_TICKS_PER_FRAME && mode === 'playing') {
+      accumulator -= TICK_MS;
+      const mask = suppressed ? 0 : inputMask();
+      inputPulse.clear();
+      runTick(mask);
+      ticks++;
+    }
+    if (accumulator > TICK_MS * 4) accumulator = 0;
+  } else {
+    accumulator = 0;
+  }
+
+  const alpha = mode === 'playing' ? Math.min(1, accumulator / TICK_MS) : 0;
+  world.syncNative(engine.state, alpha);
+}
+
+function handleKeyDown(event) {
+  if (event.metaKey || event.ctrlKey || event.altKey) return;
+  const targetTag = event.target?.tagName;
+  if (targetTag === 'INPUT' || targetTag === 'TEXTAREA') return;
+
+  unlockAudio();
+  const dir = DIR_KEYS[event.code] || DIR_KEYS[event.key];
+  const key = event.key;
+  const space = key === ' ' || event.code === 'Space';
+  const enter = key === 'Enter';
+  const escape = key === 'Escape' || key === 'Esc';
+  const active = document.activeElement;
+  const focusedButton = active && (active.tagName === 'BUTTON' || active.tagName === 'A');
+
+  if (mode === 'playing') {
+    if (dir) {
+      event.preventDefault();
+      inputHeld.add(dir);
+      if (!event.repeat) inputPulse.add(dir);
+      return;
+    }
+    if (space) {
+      event.preventDefault();
+      waitBeat();
+      return;
+    }
+    if (escape) {
+      event.preventDefault();
+      pauseGame();
+      return;
+    }
+    if (key === 'r' || key === 'R') {
+      event.preventDefault();
+      retryAttempt();
+      return;
+    }
+    if (key === 'v' || key === 'V') {
+      event.preventDefault();
+      world.resetView();
+      ui.toast('CAMERA RECENTERED', 'info', 1600);
+      return;
+    }
+    if (key === 'm' || key === 'M') {
+      event.preventDefault();
+      toggleMute();
+      return;
+    }
+    return;
+  }
+
+  if (focusedButton && (enter || space)) return;
+
+  if (mode === 'paused') {
+    if (escape || enter || space) {
+      event.preventDefault();
+      resumeGame();
+    } else if (key === 'r' || key === 'R') {
+      event.preventDefault();
+      retryAttempt();
+    } else if (key === 'm' || key === 'M') {
+      event.preventDefault();
+      toggleMute();
+    }
+    return;
+  }
+
+  if (mode === 'title') {
+    if (enter || space) {
+      event.preventDefault();
+      enterLevel(progress.unlocked);
+    } else if (key === 'm' || key === 'M') {
+      toggleMute();
+    }
+    return;
+  }
+
+  if (mode === 'intro') {
+    if (enter || space) {
+      event.preventDefault();
+      startAttempt();
+    } else if (escape) {
+      event.preventDefault();
+      backToTitle({ focus: true });
+    }
+    return;
+  }
+
+  if (mode === 'death') {
+    if (enter || space) {
+      event.preventDefault();
+      retryAttempt();
+    } else if (escape) {
+      event.preventDefault();
+      backToTitle({ focus: true });
+    }
+    return;
+  }
+
+  if (mode === 'win') {
+    if (enter || space) {
+      event.preventDefault();
+      nextSector();
+    } else if (escape) {
+      event.preventDefault();
+      backToTitle({ focus: true });
+    }
+  }
+}
+
+function handleKeyUp(event) {
+  const dir = DIR_KEYS[event.code] || DIR_KEYS[event.key];
+  if (dir) inputHeld.delete(dir);
+}
+
+function boot() {
+  const callbacks = {
+    onUiSound(kind) {
+      unlockAudio();
+      if (kind === 'select') audio.select();
+      else audio.uiClick();
+    },
+    onEnterGrid() { enterLevel(progress.unlocked); },
+    onCardSelect(index) { enterLevel(index); },
+    onIntroGo() { startAttempt(); },
+    onIntroBack() { backToTitle({ focus: true }); },
+    onHudRetry() { retryAttempt(); },
+    onHudView() { world.resetView(); ui.toast('CAMERA RECENTERED', 'info', 1600); },
+    onHudSound() { toggleMute(); },
+    onHudMenu() { pauseGame(); },
+    onDeathRetry() { retryAttempt(); },
+    onDeathMenu() { backToTitle({ focus: true }); },
+    onWinNext() { nextSector(); },
+    onWinReplay() { retryAttempt(); },
+    onWinDeck() { backToTitle({ focus: true }); },
+    onPauseResume() { resumeGame(); },
+    onPauseRetry() { retryAttempt(); },
+    onPauseSound() { toggleMute(); },
+    onPauseDeck() { backToTitle({ focus: true }); },
+    onTouchMove(dir) {
+      if (mode === 'playing') {
+        inputPulse.add(dir);
+        waitUntil = 0;
+      }
+    },
+    onTouchWait() { waitBeat(); },
+  };
+
+  ui = new GameUI(callbacks);
+  ui.setMuteUI(audio.muted);
+
+  world = new World(stageEl, { reduceMotion });
+  world.setSoundHook((name) => {
+    unlockAudio();
+    playHookSound(name);
+  });
+
+  window.addEventListener('keydown', handleKeyDown);
+  window.addEventListener('keyup', handleKeyUp);
+
+  ChipEngine.load(`${import.meta.env.BASE_URL}chipcore.wasm`)
+    .then((loaded) => {
+      engine = loaded;
+      loadAttractLevel();
+      mode = 'title';
+      lastFrame = performance.now();
+      ui.showTitle(progress, { focus: false });
+      requestAnimationFrame(gameFrame);
+    })
+    .catch((error) => {
+      mode = 'fatal';
+      ui.showFatal(`Could not initialise the simulation core. ${error.message}`);
+    });
+}
+
+try {
+  boot();
+} catch (error) {
+  const fallback = document.getElementById('fatal-error');
+  if (fallback) {
+    fallback.hidden = false;
+    const message = document.getElementById('fatal-message');
+    if (message) message.textContent = `Startup failed. ${error.message}`;
+  }
+}
