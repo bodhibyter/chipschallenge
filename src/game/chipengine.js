@@ -69,6 +69,29 @@ export class ChipEngine {
     return result;
   }
 
+  // Replay a packed sequence of tick input masks without serializing every
+  // intermediate state. Used when restoring a saved run from its exact input log.
+  replayMasks(masks) {
+    const bytes = masks instanceof Uint8Array ? masks : Uint8Array.from(masks);
+    if (bytes.length === 0) return { state: this.state, events: [] };
+
+    if (typeof this.exports.replay_ticks === 'function') {
+      const ptr = this.exports.alloc(bytes.length);
+      new Uint8Array(this.exports.memory.buffer, ptr, bytes.length).set(bytes);
+      const status = this.exports.replay_ticks(ptr, bytes.length);
+      this.exports.dealloc(ptr, bytes.length);
+      const result = readResult(this.exports);
+      if (status !== 0 || result.error) throw new Error(result.error || 'Replay error');
+      this.state = result.state;
+      this.events = result.events || [];
+      return result;
+    }
+
+    // Fallback for older wasm binaries that do not export replay_ticks.
+    for (let i = 0; i < bytes.length; i += 1) this.tick(bytes[i]);
+    return { state: this.state, events: this.events };
+  }
+
   dispose() {
     this.state = null;
     this.events = [];

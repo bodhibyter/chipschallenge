@@ -12,6 +12,15 @@ import '@fontsource/jetbrains-mono/latin-600.css';
 import { ChipEngine, INPUT } from './game/chipengine.js';
 import { LEVELS, LEVEL_COUNT } from './game/levels.js';
 import { loadProgress, saveProgress, recordCompletion } from './game/progress.js';
+import {
+  MAX_SAVE_TICKS,
+  createRunRecorder,
+  loadSavedRun,
+  storeSavedRun,
+  clearSavedRun,
+  normalizeSave,
+  restoreSavedRun,
+} from './game/save.js';
 import { World } from './world/world.js';
 import { GameAudio } from './game/audio.js';
 import { GameUI } from './ui/ui.js';
@@ -25,6 +34,7 @@ const TICKS_PER_SECOND = 60;
 const TICK_MS = 1000 / TICKS_PER_SECOND;
 const MAX_TICKS_PER_FRAME = 8;
 const WAIT_BEAT_MS = 220;
+const AUTOSAVE_INTERVAL_TICKS = 60;
 
 let engine = null;
 let world = null;
@@ -35,6 +45,10 @@ let definition = null;
 let accumulator = 0;
 let lastFrame = 0;
 let waitUntil = 0;
+let attemptSeed = [0, 0];
+let pendingSave = null; // validated snapshot restored from storage or held in memory
+let runRecorder = null; // active attempt's exact tick-input log
+let lastSavedTick = 0;
 
 const inputHeld = new Set();
 const inputPulse = new Set();
@@ -135,6 +149,110 @@ function randomSeed() {
   return [Math.floor(Math.random() * 0x100000000), Math.floor(Math.random() * 0x100000000)];
 }
 
+function startRunTracking() {
+  runRecorder = createRunRecorder({ seedHi: attemptSeed[0], seedLo: attemptSeed[1] });
+  lastSavedTick = 0;
+  pendingSave = null;
+  clearSavedRun();
+}
+
+function suspendRunTracking() {
+  runRecorder = null;
+  lastSavedTick = 0;
+}
+
+function stopRunTracking() {
+  suspendRunTracking();
+  pendingSave = null;
+  clearSavedRun();
+}
+
+function saveCurrentRun({ announce = false } = {}) {
+  if (!runRecorder || !engine || !engine.state || !definition) {
+    if (announce) ui?.toast('NO ACTIVE RUN TO SAVE', 'warn', 1600);
+    return false;
+  }
+  if (runRecorder.ticks > MAX_SAVE_TICKS) {
+    if (announce) ui?.toast('RUN TOO LONG TO SAVE', 'error', 2200);
+    return false;
+  }
+  const snapshot = runRecorder.snapshot({ levelIndex, state: engine.state });
+  const normalized = normalizeSave(snapshot);
+  const stored = storeSavedRun(snapshot);
+  if (normalized) pendingSave = normalized;
+  lastSavedTick = runRecorder.ticks;
+  if (stored) {
+    if (announce) ui?.toast(`RUN SAVED · ${engine.state.steps} MOVES`, 'good', 1800);
+    return true;
+  }
+  if (announce) ui?.toast('SAVE UNAVAILABLE', 'error', 2200);
+  return false;
+}
+
+function persistActiveRun() {
+  if (runRecorder && (mode === 'playing' || mode === 'paused')) saveCurrentRun();
+}
+
+function refreshPendingSave() {
+  const save = pendingSave || loadSavedRun();
+  if (!save) return null;
+  if (save.levelIndex < 0 || save.levelIndex >= LEVEL_COUNT || save.levelIndex > progress.unlocked) {
+    pendingSave = null;
+    clearSavedRun();
+    return null;
+  }
+  pendingSave = save;
+  return save;
+}
+
+function resumeSavedRun() {
+  if (mode !== 'title' || !pendingSave) return;
+  const save = pendingSave;
+  const index = save.levelIndex;
+  if (index < 0 || index >= LEVEL_COUNT || index > progress.unlocked) {
+    pendingSave = null;
+    clearSavedRun();
+    ui.showTitle(progress, { focus: true, savedRun: null });
+    ui.toast('SAVED RUN LOCKED — START A FRESH RUN', 'warn', 2600);
+    return;
+  }
+  try {
+    const def = LEVELS[index];
+    const raw = restoreSavedRun(engine, def, save);
+    levelIndex = index;
+    definition = def;
+    attemptSeed = [save.seedHi, save.seedLo];
+    runRecorder = createRunRecorder({
+      seedHi: save.seedHi,
+      seedLo: save.seedLo,
+      runs: save.runs,
+    });
+    lastSavedTick = save.ticks;
+    clearInputs();
+    waitUntil = 0;
+    accumulator = 0;
+    lastFrame = performance.now();
+    world.setPaused(false);
+    world.loadNativeLevel(raw, def, { attract: false });
+    mode = 'playing';
+    ui.hideAllOverlays();
+    ui.setChromeVisible(true);
+    ui.showHud(index, def, uiState(raw));
+    audio.levelStart();
+    ui.toast(`RUN RESUMED · ${raw.steps} MOVES`, 'good', 2000);
+  } catch (error) {
+    stopRunTracking();
+    clearInputs();
+    accumulator = 0;
+    mode = 'title';
+    world.setPaused(false);
+    loadAttractLevel();
+    ui.setChromeVisible(false);
+    ui.showTitle(progress, { focus: true, savedRun: null });
+    ui.toast(`SAVED RUN UNREADABLE — ${error.message}`, 'error', 3200);
+  }
+}
+
 function clearInputs() {
   inputHeld.clear();
   inputPulse.clear();
@@ -206,6 +324,7 @@ function handleAudioAndMetaEvents(events) {
 
 function finishWin() {
   if (mode !== 'playing') return;
+  stopRunTracking();
   const raw = engine.state;
   const state = uiState(raw);
   const result = recordCompletion(progress, levelIndex, {
@@ -231,6 +350,7 @@ function finishWin() {
 
 function finishDeath(reason) {
   if (mode !== 'playing') return;
+  stopRunTracking();
   const raw = engine.state;
   const state = uiState(raw);
   const cause = CAUSE_BY_REASON[reason] || 'glitch';
@@ -251,6 +371,7 @@ function runTick(mask) {
   const result = engine.tick(mask);
   const raw = result.state;
   const events = result.events || [];
+  if (runRecorder) runRecorder.record(mask);
   world.handleNativeEvents(events, raw);
   handleAudioAndMetaEvents(events);
 
@@ -260,13 +381,17 @@ function runTick(mask) {
     else finishDeath(gameOver.reason);
     return;
   }
-  if (mode === 'playing') ui.updateHud(uiState(raw));
+  if (mode === 'playing') {
+    ui.updateHud(uiState(raw));
+    if (runRecorder && runRecorder.ticks - lastSavedTick >= AUTOSAVE_INTERVAL_TICKS) saveCurrentRun();
+  }
 }
 
 function loadAttempt(index) {
   levelIndex = index;
   definition = LEVELS[index];
   const [seedHi, seedLo] = randomSeed();
+  attemptSeed = [seedHi, seedLo];
   engine.loadLevel(definition.dto, seedHi, seedLo);
   clearInputs();
   waitUntil = 0;
@@ -282,6 +407,7 @@ function enterLevel(index) {
   levelIndex = index;
   definition = LEVELS[index];
   const [seedHi, seedLo] = randomSeed();
+  attemptSeed = [seedHi, seedLo];
   engine.loadLevel(definition.dto, seedHi, seedLo);
   waitUntil = 0;
   accumulator = 0;
@@ -294,6 +420,7 @@ function enterLevel(index) {
 
 function startAttempt() {
   if (mode !== 'intro') return;
+  startRunTracking();
   mode = 'playing';
   accumulator = 0;
   lastFrame = performance.now();
@@ -309,6 +436,7 @@ function retryAttempt() {
   if (!definition || mode === 'title' || mode === 'loading' || mode === 'fatal') return;
   ui.hideAllOverlays();
   loadAttempt(levelIndex);
+  startRunTracking();
   mode = 'playing';
   lastFrame = performance.now();
   ui.setChromeVisible(true);
@@ -325,6 +453,7 @@ function pauseGame() {
   audio.pause();
   ui.setChromeVisible(false);
   ui.showPause(levelIndex, definition, uiState(engine.state));
+  saveCurrentRun();
 }
 
 function resumeGame() {
@@ -347,13 +476,16 @@ function loadAttractLevel() {
 }
 
 function backToTitle({ focus = true } = {}) {
+  if (runRecorder) saveCurrentRun();
+  suspendRunTracking();
   clearInputs();
   mode = 'title';
   accumulator = 0;
   world.setPaused(false);
   loadAttractLevel();
+  pendingSave = refreshPendingSave();
   ui.setChromeVisible(false);
-  ui.showTitle(progress, { focus });
+  ui.showTitle(progress, { focus, savedRun: pendingSave });
 }
 
 function nextSector() {
@@ -443,6 +575,11 @@ function handleKeyDown(event) {
       ui.toast('CAMERA RECENTERED', 'info', 1600);
       return;
     }
+    if (key === 'k' || key === 'K') {
+      event.preventDefault();
+      saveCurrentRun({ announce: true });
+      return;
+    }
     if (key === 'm' || key === 'M') {
       event.preventDefault();
       toggleMute();
@@ -460,6 +597,9 @@ function handleKeyDown(event) {
     } else if (key === 'r' || key === 'R') {
       event.preventDefault();
       retryAttempt();
+    } else if (key === 'k' || key === 'K') {
+      event.preventDefault();
+      saveCurrentRun({ announce: true });
     } else if (key === 'm' || key === 'M') {
       event.preventDefault();
       toggleMute();
@@ -469,6 +609,10 @@ function handleKeyDown(event) {
 
   if (mode === 'title') {
     if (enter || space) {
+      event.preventDefault();
+      if (pendingSave) resumeSavedRun();
+      else enterLevel(progress.unlocked);
+    } else if (key === 'n' || key === 'N') {
       event.preventDefault();
       enterLevel(progress.unlocked);
     } else if (key === 'm' || key === 'M') {
@@ -522,13 +666,18 @@ function boot() {
       if (kind === 'select') audio.select();
       else audio.uiClick();
     },
-    onEnterGrid() { enterLevel(progress.unlocked); },
+    onEnterGrid() {
+      if (pendingSave) resumeSavedRun();
+      else enterLevel(progress.unlocked);
+    },
+    onNewRun() { enterLevel(progress.unlocked); },
     onCardSelect(index) { enterLevel(index); },
     onIntroGo() { startAttempt(); },
     onIntroBack() { backToTitle({ focus: true }); },
     onHudRetry() { retryAttempt(); },
     onHudView() { world.resetView(); ui.toast('CAMERA RECENTERED', 'info', 1600); },
     onHudSound() { toggleMute(); },
+    onHudSave() { saveCurrentRun({ announce: true }); },
     onHudMenu() { pauseGame(); },
     onDeathRetry() { retryAttempt(); },
     onDeathMenu() { backToTitle({ focus: true }); },
@@ -559,14 +708,20 @@ function boot() {
 
   window.addEventListener('keydown', handleKeyDown);
   window.addEventListener('keyup', handleKeyUp);
+  window.addEventListener('pagehide', persistActiveRun);
+  window.addEventListener('beforeunload', persistActiveRun);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') persistActiveRun();
+  });
 
   ChipEngine.load(`${import.meta.env.BASE_URL}chipcore.wasm`)
     .then((loaded) => {
       engine = loaded;
       loadAttractLevel();
+      pendingSave = refreshPendingSave();
       mode = 'title';
       lastFrame = performance.now();
-      ui.showTitle(progress, { focus: false });
+      ui.showTitle(progress, { focus: false, savedRun: pendingSave });
       requestAnimationFrame(gameFrame);
     })
     .catch((error) => {

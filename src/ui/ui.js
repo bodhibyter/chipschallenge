@@ -146,7 +146,10 @@ export class GameUI {
     this.titleProgressPips = el('title-progress-pips');
     this.titleProgressHint = el('title-progress-hint');
     this.btnEnterGrid = el('btn-enter-grid');
+    this.btnEnterEyebrow = el('btn-enter-eyebrow');
     this.btnEnterSub = el('btn-enter-sub');
+    this.btnNewRun = el('btn-new-run');
+    this.btnNewRunSub = el('btn-new-run-sub');
 
     this.introEyebrow = el('intro-eyebrow');
     this.introName = el('intro-name');
@@ -192,6 +195,7 @@ export class GameUI {
     this.btnHudRetry = el('btn-retry-hud');
     this.btnHudView = el('btn-view-hud');
     this.btnHudSound = el('btn-sound-hud');
+    this.btnHudSave = el('btn-save-hud');
     this.btnHudMenu = el('btn-menu-hud');
     this.soundIconUse = el('sound-icon-use');
     this.soundBtnLabel = el('sound-btn-label');
@@ -242,6 +246,7 @@ export class GameUI {
       });
     };
     bind(this.btnEnterGrid, () => this.callbacks.onEnterGrid?.(), 'select');
+    bind(this.btnNewRun, () => this.callbacks.onNewRun?.(), 'select');
     bind(this.btnGo, () => this.callbacks.onIntroGo?.(), 'select');
     bind(this.btnIntroBack, () => this.callbacks.onIntroBack?.());
     bind(this.btnDeathRetry, () => this.callbacks.onDeathRetry?.(), 'select');
@@ -256,6 +261,7 @@ export class GameUI {
     bind(this.btnHudRetry, () => this.callbacks.onHudRetry?.(), 'select');
     bind(this.btnHudView, () => this.callbacks.onHudView?.());
     bind(this.btnHudSound, () => this.callbacks.onHudSound?.());
+    bind(this.btnHudSave, () => this.callbacks.onHudSave?.());
     bind(this.btnHudMenu, () => this.callbacks.onHudMenu?.());
   }
 
@@ -317,7 +323,7 @@ export class GameUI {
 
   /* --------------------------------- Title ------------------------------- */
 
-  renderTitle(progress) {
+  renderTitle(progress, savedRun = null) {
     const clearedCount = Object.keys(progress.completed).length;
     this.titleProgressCount.textContent = `${clearedCount} / ${LEVEL_COUNT} LEVELS CLEARED`;
 
@@ -333,7 +339,31 @@ export class GameUI {
 
     const frontier = Math.min(progress.unlocked, LEVEL_COUNT - 1);
     const frontierLevel = LEVELS[frontier];
-    this.btnEnterSub.textContent = `LEVEL ${sectorNumber(frontier)} · ${frontierLevel.name} · ${frontierLevel.password}`;
+
+    if (savedRun && savedRun.levelIndex >= 0 && savedRun.levelIndex < LEVEL_COUNT) {
+      const savedLevel = LEVELS[savedRun.levelIndex];
+      const savedId = sectorNumber(savedRun.levelIndex);
+      const savedElapsedMs = savedRun.ticks * 1000 / 60;
+      this.btnEnterEyebrow.textContent = `RESUME RUN · ${formatTime(savedElapsedMs, true)}`;
+      this.btnEnterSub.textContent = `LEVEL ${savedId} · ${savedLevel.name} · ${savedRun.moves} MOVES`;
+      this.btnEnterGrid.setAttribute(
+        'aria-label',
+        `Resume saved run at level ${savedId}, ${savedLevel.name}, ${savedRun.moves} moves, ${formatTime(savedElapsedMs, true)} elapsed.`,
+      );
+      this.btnNewRun.hidden = false;
+      this.btnNewRunSub.textContent = `FRESH ATTEMPT · LEVEL ${sectorNumber(frontier)} · ${frontierLevel.name}`;
+      this.btnNewRun.setAttribute(
+        'aria-label',
+        `Start a fresh attempt at level ${sectorNumber(frontier)}, ${frontierLevel.name}.`,
+      );
+    } else {
+      this.btnEnterEyebrow.textContent = 'ENTER LEVEL';
+      this.btnEnterSub.textContent = `LEVEL ${sectorNumber(frontier)} · ${frontierLevel.name} · ${frontierLevel.password}`;
+      this.btnEnterGrid.setAttribute('aria-label', `Enter level ${sectorNumber(frontier)}, ${frontierLevel.name}.`);
+      this.btnNewRun.hidden = true;
+      this.btnNewRunSub.textContent = 'FRESH ATTEMPT';
+      this.btnNewRun.removeAttribute('aria-label');
+    }
 
     if (clearedCount >= LEVEL_COUNT) {
       this.titleProgressHint.textContent = 'Every original level cleared. Replay any level below, or run the frontier again for a better time.';
@@ -400,11 +430,11 @@ export class GameUI {
     });
   }
 
-  showTitle(progress, { focus = false } = {}) {
+  showTitle(progress, { focus = false, savedRun = null } = {}) {
     this.setChromeVisible(false);
     this._hideOverlaysExcept(this.titleScreen);
     this.titleScreen.hidden = false;
-    this.renderTitle(progress);
+    this.renderTitle(progress, savedRun);
     if (focus) this._focus(this.btnEnterGrid);
   }
 
@@ -543,7 +573,7 @@ export class GameUI {
     this._hideOverlaysExcept(this.pauseScreen);
     this.pauseScreen.hidden = false;
     this.pauseSector.textContent = `LEVEL ${id} · ${definition.name}`;
-    this.pauseMessage.textContent = `Move ${state.moves} held safely. The timer is frozen while you recalibrate.`;
+    this.pauseMessage.textContent = `Move ${state.moves} held safely. Your run autosaves here — press K to save now, or return to levels and resume from the title screen.`;
     this.updateSoundLabels();
     this._focus(this.btnPauseResume);
   }

@@ -35,6 +35,7 @@ npm test           # WebAssembly rules tests, original-map catalog, full Lesson 
 | `WASD` / arrow keys | Move one tile (or wait while blocked) |
 | `Space` | Wait one beat |
 | `R` | Retry the current level |
+| `K` | Save the current run now |
 | `V` | Reset camera to the full-board view |
 | Mouse drag / touch drag on canvas | Orbit camera |
 | Mouse wheel / pinch | Zoom camera |
@@ -73,6 +74,13 @@ That gives the browser port the full native rules: 60 Hz tick timing, input buff
 - **Monsters** — bugs, fireballs, pink balls, tanks, gliders, teeth, walkers, blobs, paramecia, and thieves follow their original movement rules and timing.
 - **Warp pads** — teleport pairs move Chip around the board; connections follow the level's original routing.
 
+### Save & resume
+
+- Runs autosave every 60 ticks (~1 second) and when paused or when leaving to the title screen; `K` saves immediately.
+- The title screen offers **Resume run** (with level, moves, and elapsed time) alongside a fresh attempt option. Starting a fresh run or retrying clears the previous save.
+- Saved runs store the seed and the exact opaque-arrow tick inputs, so resuming replays the run deterministically through the original simulation core and restores the same positions, monsters, traps, keys, boots, chips, timer, and RNG state.
+- Saves live in `localStorage` under `chipspace.save.v1`. Corrupted or tampered saves are rejected on resume with a clear fallback to the title screen; completed and game-over runs are cleared.
+
 ## Project layout
 
 ```
@@ -82,6 +90,7 @@ src/game/chipengine.js    Browser wrapper around the WebAssembly chipdx core
 src/game/levels.js        Loads cc1.json and exposes normalized level metadata + raw DTOs
 src/game/data/cc1.json    All 149 original CC1 levels extracted from CHIPS.DAT
 src/game/progress.js      localStorage progress + personal-best tracking
+src/game/save.js          Deterministic run save/resume, input RLE, checksum validation
 src/game/audio.js         Procedural Web Audio sound effects
 src/ui/ui.js              DOM UI controller for title, briefing, HUD, result screens, toasts
 src/world/world.js        Three.js scene, tile visuals, animations, camera rig, bloom composer
@@ -92,6 +101,7 @@ public/CHIPCORE_LICENSE.txt  License for the compiled chipdx core
 tests/helpers.js          WebAssembly boot + test helpers
 tests/engine.test.js      Rules tests: chips, sockets, keys, green locks, hazards, time limit
 tests/levels.test.js      Catalog integrity, all-level load check, Lesson 1 walkthrough
+tests/save.test.js        Recorder replay, save round-trip, tamper rejection, resume continuation
 ```
 
 ### Design notes
