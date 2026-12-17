@@ -4,6 +4,8 @@ A 3D browser recreation of **Chip's Challenge** using all **149 original CC1 lev
 
 Built with **Three.js** (WebGL2 + bloom), vanilla ES modules, DOM overlays, and procedural Web Audio. It runs entirely in the browser — no server-side game logic.
 
+**Play online:** https://bodhibyter.github.io/chipschallenge/
+
 ## Run it
 
 Requires Node.js 20+.
