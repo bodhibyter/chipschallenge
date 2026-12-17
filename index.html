@@ -10,8 +10,8 @@
       content="CHIPSPACE 3D — a browser recreation of Chip's Challenge with all 149 original Chip's Challenge levels rendered in 3D. Collect chips, crack locks, survive hazards, and find the exit portal."
     />
     <title>CHIPSPACE 3D — Chip's Challenge in 3D</title>
-    <script type="module" crossorigin src="./assets/index-B4DW8eYs.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-DZJIFQ-Q.css">
+    <script type="module" crossorigin src="./assets/index-0OTeVsWt.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-B46AbOaV.css">
   </head>
   <body>
     <svg class="svg-sprite" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -36,6 +36,10 @@
           <circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" stroke-width="1.7" />
           <path d="M12 2.8v4M12 17.2v4M2.8 12h4M17.2 12h4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
           <path d="M5.2 5.2 8 8M16 16l2.8 2.8M18.8 5.2 16 8M8 16l-2.8 2.8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+        </symbol>
+        <symbol id="i-save" viewBox="0 0 24 24">
+          <path d="M5 4.5h10.6l3.4 3.5v11.5H5Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" />
+          <path d="M8 4.5v5h6.5v-5M8 19.5v-6h8v6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" />
         </symbol>
         <symbol id="i-menu" viewBox="0 0 24 24">
           <path d="M4.5 7h15M4.5 12h15M4.5 17h15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" />
@@ -115,6 +119,7 @@
         <span class="help-group"><kbd>WASD</kbd> / <kbd>ARROWS</kbd> <em>MOVE</em></span>
         <span class="help-group"><kbd>SPACE</kbd> <em>WAIT</em></span>
         <span class="help-group"><kbd>R</kbd> <em>RETRY</em></span>
+        <span class="help-group"><kbd>K</kbd> <em>SAVE</em></span>
         <span class="help-group help-drag">DRAG TO ORBIT · SCROLL TO ZOOM</span>
       </aside>
 
@@ -127,6 +132,9 @@
         </button>
         <button id="btn-sound-hud" class="action-btn" type="button" title="Toggle sound (M)" aria-label="Toggle sound">
           <svg class="icon icon-sound"><use id="sound-icon-use" href="#i-sound" /></svg><span class="btn-label" id="sound-btn-label">SOUND</span><kbd>M</kbd>
+        </button>
+        <button id="btn-save-hud" class="action-btn action-btn--save" type="button" title="Save run (K)" aria-label="Save run">
+          <svg class="icon"><use href="#i-save" /></svg><span class="btn-label">SAVE</span><kbd>K</kbd>
         </button>
         <button id="btn-menu-hud" class="action-btn" type="button" title="Pause menu (Esc)" aria-label="Open pause menu">
           <svg class="icon"><use href="#i-menu" /></svg><span class="btn-label">MENU</span><kbd>ESC</kbd>
@@ -164,9 +172,14 @@
               </p>
               <div class="title-actions">
                 <button id="btn-enter-grid" class="btn btn--primary btn--large" type="button">
-                  <span class="btn__eyebrow">ENTER LEVEL</span>
+                  <span class="btn__eyebrow" id="btn-enter-eyebrow">ENTER LEVEL</span>
                   <span class="btn__sub" id="btn-enter-sub">LEVEL 1 · LESSON 1</span>
                   <svg class="icon"><use href="#i-arrow" /></svg>
+                </button>
+                <button id="btn-new-run" class="btn btn--ghost btn--large" type="button" hidden>
+                  <span class="btn__eyebrow">NEW RUN</span>
+                  <span class="btn__sub" id="btn-new-run-sub">FRESH ATTEMPT</span>
+                  <svg class="icon"><use href="#i-retry" /></svg>
                 </button>
               </div>
               <div class="title-progress">
@@ -324,11 +337,12 @@
             <button id="btn-pause-resume" class="btn btn--primary btn--block" type="button">RESUME LEVEL <kbd>ESC</kbd></button>
             <button id="btn-pause-retry" class="btn btn--ghost btn--block" type="button">RETRY LEVEL <kbd>R</kbd></button>
             <button id="btn-pause-sound" class="btn btn--ghost btn--block" type="button">SOUND: ON <kbd>M</kbd></button>
-            <button id="btn-pause-deck" class="btn btn--ghost btn--block" type="button">BACK TO LEVELS</button>
+            <button id="btn-pause-deck" class="btn btn--ghost btn--block" type="button">SAVE &amp; BACK TO LEVELS</button>
           </div>
           <div class="pause-controls">
             <span><kbd>WASD</kbd> / <kbd>ARROWS</kbd> move</span>
             <span><kbd>SPACE</kbd> wait a turn</span>
+            <span><kbd>K</kbd> save run</span>
             <span><kbd>V</kbd> reset camera</span>
             <span>DRAG TO ORBIT · SCROLL TO ZOOM</span>
           </div>
