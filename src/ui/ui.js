@@ -180,6 +180,7 @@ export class GameUI {
     this.deathMoves = el('death-moves');
     this.deathChips = el('death-chips');
     this.deathTime = el('death-time');
+    this.btnDeathUndo = el('btn-death-undo');
     this.btnDeathRetry = el('btn-death-retry');
     this.btnDeathMenu = el('btn-death-menu');
 
@@ -201,6 +202,7 @@ export class GameUI {
     this.pauseSector = el('pause-sector');
     this.pauseMessage = el('pause-message');
     this.btnPauseResume = el('btn-pause-resume');
+    this.btnPauseUndo = el('btn-pause-undo');
     this.btnPauseRetry = el('btn-pause-retry');
     this.btnPauseSound = el('btn-pause-sound');
     this.btnPauseDeck = el('btn-pause-deck');
@@ -263,12 +265,14 @@ export class GameUI {
     bind(this.btnNewRun, () => this.callbacks.onNewRun?.(), 'select');
     bind(this.btnGo, () => this.callbacks.onIntroGo?.(), 'select');
     bind(this.btnIntroBack, () => this.callbacks.onIntroBack?.());
+    bind(this.btnDeathUndo, () => this.callbacks.onDeathUndo?.());
     bind(this.btnDeathRetry, () => this.callbacks.onDeathRetry?.(), 'select');
     bind(this.btnDeathMenu, () => this.callbacks.onDeathMenu?.());
     bind(this.btnWinNext, () => this.callbacks.onWinNext?.(), 'select');
     bind(this.btnWinReplay, () => this.callbacks.onWinReplay?.(), 'select');
     bind(this.btnWinDeck, () => this.callbacks.onWinDeck?.());
     bind(this.btnPauseResume, () => this.callbacks.onPauseResume?.(), 'select');
+    bind(this.btnPauseUndo, () => this.callbacks.onPauseUndo?.());
     bind(this.btnPauseRetry, () => this.callbacks.onPauseRetry?.(), 'select');
     bind(this.btnPauseSound, () => this.callbacks.onPauseSound?.());
     bind(this.btnPauseDeck, () => this.callbacks.onPauseDeck?.());
@@ -645,7 +649,7 @@ export class GameUI {
     this._hideOverlaysExcept(this.pauseScreen);
     this.pauseScreen.hidden = false;
     this.pauseSector.textContent = `LEVEL ${id} · ${definition.name}`;
-    this.pauseMessage.textContent = `Move ${state.moves} held safely. Your run autosaves here — press K to save now, or return to levels and resume from the title screen.`;
+    this.pauseMessage.textContent = `Move ${state.moves} held safely. Press Z to step back one move, K to save now, or return to levels and resume from the title screen.`;
     this.updateSoundLabels();
     this._focus(this.btnPauseResume);
   }

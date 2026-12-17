@@ -266,6 +266,53 @@ export function expandInputRuns(runs) {
   return masks;
 }
 
+export function findLastActionTick(runs) {
+  let tick = 0;
+  let previousMask = 0;
+  let lastAction = -1;
+  for (const [count, mask] of runs) {
+    if (!Number.isInteger(count) || count < 1) throw new TypeError('Invalid input run length');
+    if (!Number.isInteger(mask) || mask < 0 || mask > 0xff) throw new TypeError('Invalid input mask');
+    if ((mask & ~previousMask) !== 0) lastAction = tick;
+    tick += count;
+    previousMask = mask;
+  }
+  return lastAction;
+}
+
+// Slice the tick history immediately before the most recent direction press.
+// Replaying this prefix reconstructs the state before that player step.
+export function truncateInputRuns(runs, tickCount) {
+  if (!Number.isInteger(tickCount) || tickCount < 0) {
+    throw new RangeError('Tick count must be a non-negative integer');
+  }
+  const total = runs.reduce((sum, [count]) => sum + count, 0);
+  if (tickCount > total) {
+    throw new RangeError('Tick count exceeds recorded history');
+  }
+  const prefix = [];
+  let remaining = tickCount;
+  for (const [count, mask] of runs) {
+    if (remaining === 0) break;
+    const take = Math.min(count, remaining);
+    prefix.push([take, mask]);
+    remaining -= take;
+  }
+  return prefix;
+}
+
+export function replayInputRuns(engine, definition, { seedHi = 0, seedLo = 0, runs = [] } = {}) {
+  engine.loadLevel(definition.dto || definition, seedHi >>> 0, seedLo >>> 0);
+  const masks = expandInputRuns(runs);
+  if (masks.length > 0) engine.replayMasks(masks);
+  const raw = engine.state;
+  if (!raw || raw.timeState !== 'Running') {
+    throw new Error('Run prefix is no longer running');
+  }
+  if (raw.time !== masks.length) throw new Error('Replay tick mismatch');
+  return raw;
+}
+
 export function restoreSavedRun(engine, definition, save) {
   const normalized = normalizeSave(save);
   if (!normalized) throw new Error('Invalid save data');

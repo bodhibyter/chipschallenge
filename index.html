@@ -30,6 +30,10 @@
           <path d="M19.2 12a7.2 7.2 0 1 1-2.1-5.1" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
           <path d="M19.4 3.6v4.7h-4.7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" />
         </symbol>
+        <symbol id="i-undo" viewBox="0 0 24 24">
+          <path d="M8.5 6.5 4.5 10.5l4 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+          <path d="M4.5 10.5h9.2a5.8 5.8 0 0 1 5.8 5.8v1.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+        </symbol>
         <symbol id="i-view" viewBox="0 0 24 24">
           <circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" stroke-width="1.7" />
           <path d="M12 2.8v4M12 17.2v4M2.8 12h4M17.2 12h4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
@@ -117,6 +121,7 @@
         <span class="help-group"><kbd>WASD</kbd> / <kbd>ARROWS</kbd> <em>MOVE</em></span>
         <span class="help-group"><kbd>SPACE</kbd> <em>WAIT</em></span>
         <span class="help-group"><kbd>R</kbd> <em>RETRY</em></span>
+        <span class="help-group"><kbd>Z</kbd> <em>UNDO</em></span>
         <span class="help-group"><kbd>K</kbd> <em>SAVE</em></span>
         <span class="help-group help-drag">DRAG TO ORBIT · SCROLL TO ZOOM</span>
       </aside>
@@ -232,6 +237,7 @@
               <div class="manual-controls">
                 <span><kbd>WASD</kbd> / <kbd>ARROWS</kbd> move</span>
                 <span><kbd>SPACE</kbd> wait</span>
+                <span><kbd>Z</kbd> undo step</span>
                 <span><kbd>K</kbd> save state</span>
                 <span><kbd>R</kbd> retry</span>
                 <span><kbd>V</kbd> reset view</span>
@@ -307,6 +313,7 @@
             <div class="result-stat"><small>ATTEMPT TIME</small><b id="death-time">0:00</b></div>
           </div>
           <div class="result-actions">
+            <button id="btn-death-undo" class="btn btn--ghost" type="button">UNDO LAST STEP <kbd>Z</kbd><svg class="icon"><use href="#i-undo" /></svg></button>
             <button id="btn-death-retry" class="btn btn--primary" type="button">RETRY LEVEL <kbd>R</kbd><svg class="icon"><use href="#i-retry" /></svg></button>
             <button id="btn-death-menu" class="btn btn--ghost" type="button">BACK TO LEVELS</button>
           </div>
@@ -348,6 +355,7 @@
           <p class="result-message" id="pause-message">The timer is frozen while you recalibrate. Your move count is safe.</p>
           <div class="pause-grid">
             <button id="btn-pause-resume" class="btn btn--primary btn--block" type="button">RESUME LEVEL <kbd>ESC</kbd></button>
+            <button id="btn-pause-undo" class="btn btn--ghost btn--block" type="button">UNDO LAST STEP <kbd>Z</kbd></button>
             <button id="btn-pause-retry" class="btn btn--ghost btn--block" type="button">RETRY LEVEL <kbd>R</kbd></button>
             <button id="btn-pause-sound" class="btn btn--ghost btn--block" type="button">SOUND: ON <kbd>M</kbd></button>
             <button id="btn-pause-deck" class="btn btn--ghost btn--block" type="button">SAVE &amp; BACK TO LEVELS</button>
@@ -355,6 +363,7 @@
           <div class="pause-controls">
             <span><kbd>WASD</kbd> / <kbd>ARROWS</kbd> move</span>
             <span><kbd>SPACE</kbd> wait a turn</span>
+            <span><kbd>Z</kbd> undo step</span>
             <span><kbd>K</kbd> save run</span>
             <span><kbd>V</kbd> reset camera</span>
             <span>DRAG TO ORBIT · SCROLL TO ZOOM</span>

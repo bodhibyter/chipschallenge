@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { LEVELS } from '../src/game/levels.js';
 import { INPUT } from '../src/game/chipengine.js';
-import { bootEngine, makeLevel } from './helpers.js';
+import { bootEngine, makeLevel, playerOf } from './helpers.js';
 import {
   MAX_SAVE_TICKS,
   MAX_SAVED_STATES,
@@ -19,6 +19,9 @@ import {
   storeSavedRun,
   clearSavedRun,
   restoreSavedRun,
+  findLastActionTick,
+  truncateInputRuns,
+  replayInputRuns,
 } from '../src/game/save.js';
 
 function fakeStorage() {
@@ -94,6 +97,112 @@ test('snapshots round-trip through storage and reject corrupt records', () => {
 
   storage.setItem(SAVE_KEY, '{not json');
   assert.equal(loadSavedRun(storage), null);
+});
+
+test('last action detection finds rising direction edges in run-length input', () => {
+  const runs = [[3, 0], [1, INPUT.RIGHT], [2, 0], [2, INPUT.UP], [3, INPUT.RIGHT]];
+  assert.equal(findLastActionTick(runs), 8);
+
+  // Adding a direction while another is held starts a new action at the run boundary.
+  assert.equal(findLastActionTick([[4, INPUT.RIGHT], [2, INPUT.RIGHT | INPUT.DOWN]]), 4);
+  assert.equal(findLastActionTick([[2, INPUT.UP], [2, INPUT.UP | INPUT.RIGHT]]), 2);
+  // Releasing a direction is not an action; pressing it again is.
+  assert.equal(findLastActionTick([[3, INPUT.RIGHT], [2, 0], [5, INPUT.RIGHT]]), 5);
+  assert.equal(findLastActionTick([[10, 0]]), -1);
+  assert.equal(findLastActionTick([]), -1);
+});
+
+test('truncating input runs returns an exact tick prefix', () => {
+  const runs = [[3, 0], [1, INPUT.RIGHT], [2, 0], [2, INPUT.UP], [3, INPUT.RIGHT]];
+  assert.equal(runs.reduce((sum, [count]) => sum + count, 0), 11);
+
+  assert.deepEqual(truncateInputRuns(runs, 8), [[3, 0], [1, INPUT.RIGHT], [2, 0], [2, INPUT.UP]]);
+  assert.deepEqual(truncateInputRuns(runs, 7), [[3, 0], [1, INPUT.RIGHT], [2, 0], [1, INPUT.UP]]);
+  assert.deepEqual(truncateInputRuns(runs, 4), [[3, 0], [1, INPUT.RIGHT]]);
+  assert.deepEqual(truncateInputRuns(runs, 0), []);
+  assert.deepEqual(truncateInputRuns(runs, 11), runs);
+  assert.notEqual(truncateInputRuns(runs, 11), runs);
+  assert.throws(() => truncateInputRuns(runs, -1), /range/i);
+  assert.throws(() => truncateInputRuns(runs, 12), /range/i);
+  assert.throws(() => truncateInputRuns(runs, 1.5), /range/i);
+});
+
+test('replaying a truncated input prefix steps back one action and restores the earlier state', async () => {
+  const engine = await bootEngine();
+  engine.loadLevel(LEVELS[0].dto, 0x13579bdf, 0x2468ace0);
+  const recorder = createRunRecorder({ seedHi: 0x13579bdf, seedLo: 0x2468ace0 });
+  const masks = [
+    INPUT.RIGHT, ...Array(19).fill(0),
+    INPUT.RIGHT, ...Array(19).fill(0),
+  ];
+  for (const mask of masks) {
+    recorder.record(mask);
+    engine.tick(mask);
+  }
+  assert.equal(engine.state.steps, 2);
+  assert.equal(engine.state.chips, 1);
+  assert.equal(engine.state.time, 40);
+
+  const lastAction = findLastActionTick(recorder.runs);
+  assert.equal(lastAction, 20);
+  const prefixRuns = truncateInputRuns(recorder.runs, lastAction);
+
+  const undoneEngine = await bootEngine();
+  const undone = replayInputRuns(undoneEngine, LEVELS[0], {
+    seedHi: 0x13579bdf,
+    seedLo: 0x2468ace0,
+    runs: prefixRuns,
+  });
+  assert.equal(undone.timeState, 'Running');
+  assert.equal(undone.time, 20);
+  assert.equal(undone.steps, 1);
+  assert.equal(undone.chips, 0);
+  assert.equal(playerOf(undone).x, 9);
+  assert.equal(playerOf(undone).y, 7);
+  assert.equal(findLastActionTick(prefixRuns), 0);
+
+  const resetEngine = await bootEngine();
+  const reset = replayInputRuns(resetEngine, LEVELS[0], {
+    seedHi: 0x13579bdf,
+    seedLo: 0x2468ace0,
+    runs: truncateInputRuns(prefixRuns, 0),
+  });
+  assert.equal(reset.time, 0);
+  assert.equal(reset.steps, 0);
+  assert.equal(reset.chips, 0);
+  assert.equal(playerOf(reset).x, 8);
+  assert.equal(playerOf(reset).y, 7);
+});
+
+test('a lethal final action can be rewound to the last safe prefix', async () => {
+  const level = makeLevel({
+    width: 3,
+    height: 3,
+    terrain: [2, 2, 2, 2, 1, 11, 2, 2, 2],
+    entities: [{ kind: 'Player', pos: [1, 1] }],
+  });
+  const engine = await bootEngine();
+  engine.loadLevel(level, 3, 4);
+  const recorder = createRunRecorder({ seedHi: 3, seedLo: 4 });
+  for (let i = 0; i < 40; i += 1) {
+    const mask = i === 0 ? INPUT.RIGHT : 0;
+    recorder.record(mask);
+    engine.tick(mask);
+  }
+  assert.equal(engine.state.timeState, 'GameOver');
+
+  const actionTick = findLastActionTick(recorder.runs);
+  assert.equal(actionTick, 0);
+  const target = await bootEngine();
+  const revived = replayInputRuns(target, level, {
+    seedHi: 3,
+    seedLo: 4,
+    runs: truncateInputRuns(recorder.runs, actionTick),
+  });
+  assert.equal(revived.timeState, 'Running');
+  assert.equal(revived.time, 0);
+  assert.equal(playerOf(revived).x, 1);
+  assert.equal(playerOf(revived).y, 1);
 });
 
 test('restoring replays the exact tick inputs and resumes deterministically', async () => {

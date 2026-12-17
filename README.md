@@ -34,6 +34,7 @@ npm test           # WebAssembly rules tests, original-map catalog, full Lesson 
 |---|---|
 | `WASD` / arrow keys | Move one tile (or wait while blocked) |
 | `Space` | Wait one beat |
+| `Z` or `Ctrl/Cmd+Z` | Undo the last step (also available from pause and death screens) |
 | `R` | Retry the current level |
 | `K` | Save a checkpoint of the current run |
 | `V` | Reset camera to the full-board view |
@@ -83,6 +84,13 @@ That gives the browser port the full native rules: 60 Hz tick timing, input buff
 - Saved runs store the seed and the exact opaque-arrow tick inputs, so resuming replays the run deterministically through the original simulation core and restores the same positions, monsters, traps, keys, boots, chips, timer, and RNG state.
 - Saves live in `localStorage` under `chipspace.saves.v2` (legacy `chipspace.save.v1` saves are migrated into the list). Corrupted or tampered entries are removed when selected, with an error toast, while the remaining saved states stay available.
 
+### Undo
+
+- Press `Z` (or `Ctrl/Cmd+Z`) during play, pause, or on the death screen to step back through your moves one at a time. Touch and mouse players can use **Undo last step** in the pause or death screen.
+- Undo works by trimming the recorded input log to just before the most recent direction press and replaying that prefix through the deterministic simulation core. Monsters, sliding blocks, traps, keys, chips, the timer, and the RNG all return to their exact earlier state.
+- Undoing is repeatable: each undo removes one earlier step, back to the start of the level. A fatal final step can be rewound, and the rolling autosave reflects the rewound run the next time it saves.
+- `Ctrl+Z` and `Cmd+Z` work alongside the plain `Z` shortcut. Undo is unavailable on the win screen.
+
 ## Project layout
 
 ```
@@ -103,7 +111,7 @@ public/CHIPCORE_LICENSE.txt  License for the compiled chipdx core
 tests/helpers.js          WebAssembly boot + test helpers
 tests/engine.test.js      Rules tests: chips, sockets, keys, green locks, hazards, time limit
 tests/levels.test.js      Catalog integrity, all-level load check, Lesson 1 walkthrough
-tests/save.test.js        Recorder replay, saved-state list, checkpoints/autosave, migration, tamper rejection
+tests/save.test.js        Recorder replay, undo prefix stepping, saved-state list, checkpoints/autosave, migration, tamper rejection
 ```
 
 ### Design notes

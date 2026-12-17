@@ -21,6 +21,9 @@ import {
   removeSavedState,
   normalizeSave,
   restoreSavedRun,
+  findLastActionTick,
+  truncateInputRuns,
+  replayInputRuns,
 } from './game/save.js';
 import { World } from './world/world.js';
 import { GameAudio } from './game/audio.js';
@@ -389,7 +392,8 @@ function finishWin() {
 
 function finishDeath(reason) {
   if (mode !== 'playing') return;
-  suspendRunTracking();
+  // Keep the input recorder alive so the fatal step can be undone from the
+  // death screen; failed runs are never autosaved or saved on exit.
   const raw = engine.state;
   const state = uiState(raw);
   const cause = CAUSE_BY_REASON[reason] || 'glitch';
@@ -515,7 +519,7 @@ function loadAttractLevel() {
 }
 
 function backToTitle({ focus = true } = {}) {
-  if (runRecorder) saveCurrentRun();
+  if (runRecorder && (mode === 'playing' || mode === 'paused')) saveCurrentRun();
   suspendRunTracking();
   clearInputs();
   mode = 'title';
@@ -537,6 +541,47 @@ function waitBeat() {
   waitUntil = performance.now() + WAIT_BEAT_MS;
   inputPulse.clear();
   audio.wait();
+}
+
+function undoStep() {
+  if (!engine || !engine.state || !definition || !runRecorder) {
+    if (mode === 'playing') ui?.toast('NOTHING TO UNDO', 'info', 1600);
+    return false;
+  }
+  if (mode !== 'playing' && mode !== 'paused' && mode !== 'death') return false;
+
+  const actionTick = findLastActionTick(runRecorder.runs);
+  if (actionTick < 0) {
+    ui?.toast('NOTHING TO UNDO', 'info', 1600);
+    return false;
+  }
+
+  try {
+    const runs = truncateInputRuns(runRecorder.runs, actionTick);
+    const raw = replayInputRuns(engine, definition, {
+      seedHi: attemptSeed[0],
+      seedLo: attemptSeed[1],
+      runs,
+    });
+    runRecorder = createRunRecorder({ seedHi: attemptSeed[0], seedLo: attemptSeed[1], runs });
+    lastSavedTick = Math.min(lastSavedTick, runRecorder.ticks);
+    clearInputs();
+    waitUntil = 0;
+    accumulator = 0;
+    lastFrame = performance.now();
+    world.setPaused(false);
+    world.loadNativeLevel(raw, definition, { attract: false });
+    mode = 'playing';
+    ui.hideAllOverlays();
+    ui.setChromeVisible(true);
+    ui.showHud(levelIndex, definition, uiState(raw));
+    audio.uiClick();
+    ui.toast(`UNDONE · ${raw.steps} MOVES`, 'info', 1600);
+    return true;
+  } catch (error) {
+    ui?.toast(`UNDO FAILED — ${error.message}`, 'error', 2600);
+    return false;
+  }
 }
 
 function toggleMute() {
@@ -573,13 +618,22 @@ function gameFrame(now) {
 }
 
 function handleKeyDown(event) {
-  if (event.metaKey || event.ctrlKey || event.altKey) return;
   const targetTag = event.target?.tagName;
   if (targetTag === 'INPUT' || targetTag === 'TEXTAREA') return;
 
+  const key = event.key;
+  const undoKey = key?.toLowerCase() === 'z' || event.code === 'KeyZ';
+  const undoMode = mode === 'playing' || mode === 'paused' || mode === 'death';
+  if (undoKey && undoMode && !event.altKey && !event.shiftKey && !event.repeat) {
+    event.preventDefault();
+    unlockAudio();
+    undoStep();
+    return;
+  }
+  if (event.metaKey || event.ctrlKey || event.altKey) return;
+
   unlockAudio();
   const dir = DIR_KEYS[event.code] || DIR_KEYS[event.key];
-  const key = event.key;
   const space = key === ' ' || event.code === 'Space';
   const enter = key === 'Enter';
   const escape = key === 'Escape' || key === 'Esc';
@@ -723,12 +777,14 @@ function boot() {
     onHudSound() { toggleMute(); },
     onHudSave() { saveCurrentRun({ announce: true, checkpoint: true }); },
     onHudMenu() { pauseGame(); },
+    onDeathUndo() { undoStep(); },
     onDeathRetry() { retryAttempt(); },
     onDeathMenu() { backToTitle({ focus: true }); },
     onWinNext() { nextSector(); },
     onWinReplay() { retryAttempt(); },
     onWinDeck() { backToTitle({ focus: true }); },
     onPauseResume() { resumeGame(); },
+    onPauseUndo() { undoStep(); },
     onPauseRetry() { retryAttempt(); },
     onPauseSound() { toggleMute(); },
     onPauseDeck() { backToTitle({ focus: true }); },
