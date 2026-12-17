@@ -37,9 +37,10 @@ npm test           # WebAssembly rules tests, original-map catalog, full Lesson 
 | `Z` or `Ctrl/Cmd+Z` | Undo the last step (also available from pause and death screens) |
 | `R` | Retry the current level |
 | `K` | Save a checkpoint of the current run |
-| `V` | Reset camera to the full-board view |
+| `V` | Reset camera to the full-board view (or recenter auto-follow) |
+| `F` | Toggle auto-follow view (zooms and pans with Chip) |
 | Mouse drag / touch drag on canvas | Orbit camera |
-| Mouse wheel / pinch | Zoom camera |
+| Mouse wheel / pinch | Zoom camera (scales the close-up in auto-follow mode) |
 | `M` | Toggle sound |
 | `Esc` | Pause menu / return to briefing |
 | `Enter` | Start level / confirm / advance from win screen |
@@ -91,6 +92,12 @@ That gives the browser port the full native rules: 60 Hz tick timing, input buff
 - Undoing is repeatable: each undo removes one earlier step, back to the start of the level. A fatal final step can be rewound, and the rolling autosave reflects the rewound run the next time it saves.
 - `Ctrl+Z` and `Cmd+Z` work alongside the plain `Z` shortcut. Undo is unavailable on the win screen.
 
+### Auto-follow view
+
+- Press `F` or use the **Follow** action button to toggle an auto-zooming camera that tracks Chip. While enabled, the camera frames the board around the character, smoothly panning and zooming in as they move, with extra distance on portrait screens so the view stays readable.
+- Mouse wheel or pinch scales the close-up follow framing instead of the full-board view; `V` recenters the follow camera and resets that scale. Dragging still orbits while following.
+- The setting is available from the title, briefing, HUD, and pause screens and persists in `localStorage` (`chipspace.progress.v2`) as `followView` so new levels and resumed runs keep it enabled. Disabling it returns the camera to the full-board framing.
+
 ## Project layout
 
 ```
@@ -112,13 +119,14 @@ tests/helpers.js          WebAssembly boot + test helpers
 tests/engine.test.js      Rules tests: chips, sockets, keys, green locks, hazards, time limit
 tests/levels.test.js      Catalog integrity, all-level load check, Lesson 1 walkthrough
 tests/save.test.js        Recorder replay, undo prefix stepping, saved-state list, checkpoints/autosave, migration, tamper rejection
+tests/progress.test.js    Auto-follow preference default and persistence
 ```
 
 ### Design notes
 
 - **Simulation matches original timing.** The browser wrapper feeds key pulses into the compiled core each 60 Hz tick and mirrors the resulting state into Three.js.
 - **All 149 maps are loaded through the original DTO format.** Each map keeps the raw chipdx `LevelDto` shape rather than translating terrain into a custom JS engine.
-- **Camera framing is aspect-aware.** Gameplay computes a fit distance from the board bounds and current aspect ratio so the whole level stays visible around the HUD; the title screen keeps a closer atmospheric crop. Orbit and zoom still work within safe limits, and `V` returns to the fit view.
+- **Camera framing is aspect-aware.** Gameplay computes a fit distance from the board bounds and current aspect ratio so the whole level stays visible around the HUD; the title screen keeps a closer atmospheric crop. Optional auto-follow tracks Chip's live position and scales the distance to the character and viewport, while manual orbit and zoom still work; `V` returns to the fit — or follow — view.
 - **Graceful fallbacks.** WebAssembly initialization failure shows a fatal message instead of a blank page; unavailable `localStorage` falls back to in-memory progress; reduced-motion preference lowers camera drift and animation intensity.
 
 ## Credits and license

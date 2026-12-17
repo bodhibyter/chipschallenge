@@ -115,6 +115,8 @@ export class World {
     this.paused = false;
     this.autoOrbit = false;
     this.zoomed = false;
+    this.follow = false;
+    this.followZoom = 1;
     this.portalOpen = false;
     this.portal = null;
     this.defaultDist = 12;
@@ -600,6 +602,11 @@ export class World {
     };
     const onWheel = (event) => {
       event.preventDefault();
+      if (this.follow && !this.attract) {
+        // Auto-follow owns the framing; the wheel scales that close-up view.
+        this.followZoom = clamp(this.followZoom * Math.exp(event.deltaY * 0.0012), 0.68, 1.55);
+        return;
+      }
       const maxDist = Math.max(24, this.defaultDist * 1.35, this.attractDist * 1.35);
       this.camGoal.dist = clamp(this.camGoal.dist * Math.exp(event.deltaY * 0.0012), 5.5, maxDist);
       this.zoomed = true;
@@ -1496,6 +1503,7 @@ export class World {
     this.cols = state.field.width;
     this.rows = state.field.height;
     this.zoomed = false;
+    this.followZoom = 1;
     this.attract = attract;
     this.definition = definition;
 
@@ -1528,14 +1536,17 @@ export class World {
 
     this.defaultDist = this._fitCameraDistance();
     this.attractDist = clamp(Math.max(this.cols, this.rows) * 0.7 + 2.8, 12.5, 19);
-    this.camGoal = {
-      yaw: 0.27,
-      elev: 0.94,
-      dist: attract ? this.attractDist : this.defaultDist,
-    };
+    const followActive = !attract && this.follow && this.playerRoot;
+    let startDist = this.defaultDist;
+    if (attract) startDist = this.attractDist;
+    else if (followActive) startDist = this._followDistance();
+    this.camGoal = { yaw: 0.27, elev: 0.94, dist: startDist };
     this.camPos = { ...this.camGoal };
-    const center = new THREE.Vector3(0, 0.25, 0);
-    this.camTargetGoal.copy(center);
+    if (followActive) {
+      this.camTargetGoal.set(this.playerRoot.position.x, 0.42, this.playerRoot.position.z);
+    } else {
+      this.camTargetGoal.set(0, 0.25, 0);
+    }
     this.camTarget.copy(this.camTargetGoal);
 
     this.autoOrbit = attract;
@@ -1768,6 +1779,7 @@ export class World {
     this.cols = state.cols;
     this.rows = state.rows;
     this.zoomed = false;
+    this.followZoom = 1;
     this.attract = attract;
 
     this.visuals = new Map();
@@ -1799,15 +1811,18 @@ export class World {
     // a closer, atmospheric crop for the title backdrop.
     this.defaultDist = this._fitCameraDistance();
     this.attractDist = clamp(this.cols * 0.82 + 2.8, 12.5, 16.5);
-    this.camGoal = {
-      yaw: 0.27,
-      elev: 0.94,
-      dist: attract ? this.attractDist : this.defaultDist,
-    };
+    const followActive = !attract && this.follow && this.playerRoot;
+    let startDist = this.defaultDist;
+    if (attract) startDist = this.attractDist;
+    else if (followActive) startDist = this._followDistance();
+    this.camGoal = { yaw: 0.27, elev: 0.94, dist: startDist };
     this.camPos = { ...this.camGoal };
 
-    const center = new THREE.Vector3(0, 0.25, 0);
-    this.camTargetGoal.copy(center);
+    if (followActive) {
+      this.camTargetGoal.set(this.playerRoot.position.x, 0.42, this.playerRoot.position.z);
+    } else {
+      this.camTargetGoal.set(0, 0.25, 0);
+    }
     this.camTarget.copy(this.camTargetGoal);
 
     this.autoOrbit = attract;
@@ -1866,12 +1881,45 @@ export class World {
     this.paused = paused;
   }
 
+  _followDistance() {
+    if (!this.cols || !this.rows) return this.defaultDist;
+    const aspect = Math.max(0.2, this.camera.aspect || 1.6);
+    // Portrait screens need extra distance to keep roughly the same tiles in view.
+    const aspectBoost = clamp(Math.sqrt(1.6 / aspect), 1, 1.8);
+    return Math.min(this.defaultDist, clamp(this.defaultDist * 0.58, 6.2, 8.4) * aspectBoost);
+  }
+
+  setFollowMode(enabled) {
+    this.follow = Boolean(enabled);
+    if (this.follow) this.followZoom = 1;
+    this.zoomed = false;
+    if (this.attract || !this.cols || !this.rows) return;
+    this.camGoal.dist = this.follow ? this._followDistance() : this.defaultDist;
+    if (this.follow && this.playerRoot) {
+      this.camTargetGoal.set(this.playerRoot.position.x, 0.42, this.playerRoot.position.z);
+    } else {
+      this.camTargetGoal.set(0, 0.25, 0);
+    }
+  }
+
   resetView() {
     this.camGoal.yaw = 0.27;
     this.camGoal.elev = 0.94;
     this.zoomed = false;
+    this.followZoom = 1;
     if (this.cols && this.rows) this.defaultDist = this._fitCameraDistance();
-    this.camGoal.dist = this.attract ? this.attractDist : this.defaultDist;
+    if (this.attract) {
+      this.camGoal.dist = this.attractDist;
+      this.camTargetGoal.set(0, 0.25, 0);
+    } else if (this.follow) {
+      this.camGoal.dist = this._followDistance();
+      if (this.playerRoot) {
+        this.camTargetGoal.set(this.playerRoot.position.x, 0.42, this.playerRoot.position.z);
+      }
+    } else {
+      this.camGoal.dist = this.defaultDist;
+      this.camTargetGoal.set(0, 0.25, 0);
+    }
   }
 
   resize() {
@@ -1887,7 +1935,7 @@ export class World {
 
     if (this.cols && this.rows && !this.autoOrbit) {
       this.defaultDist = this._fitCameraDistance();
-      if (!this.zoomed) this.camGoal.dist = this.defaultDist;
+      if (!this.zoomed && !this.follow) this.camGoal.dist = this.defaultDist;
     }
   }
 
@@ -2396,13 +2444,21 @@ export class World {
     if (this.autoOrbit) {
       this.camGoal.yaw += dt * (this.reduceMotion ? 0.022 : 0.075);
     }
+    const followActive = this.follow && !this.attract && this.playerRoot;
+    if (followActive) {
+      this.camGoal.dist = this._followDistance() * this.followZoom;
+      this.camTargetGoal.set(this.playerRoot.position.x, 0.42, this.playerRoot.position.z);
+    } else {
+      this.camTargetGoal.set(0, 0.25, 0);
+    }
+
     const k = 1 - Math.exp(-dt * 6.5);
     this.camPos.yaw = lerp(this.camPos.yaw, this.camGoal.yaw, k);
     this.camPos.elev = lerp(this.camPos.elev, this.camGoal.elev, k);
-    this.camPos.dist = lerp(this.camPos.dist, this.camGoal.dist, k);
+    const zoomK = 1 - Math.exp(-dt * (followActive ? 4.4 : 6.5));
+    this.camPos.dist = lerp(this.camPos.dist, this.camGoal.dist, zoomK);
 
-    this.camTargetGoal.set(0, 0.25, 0);
-    const kt = 1 - Math.exp(-dt * 5.5);
+    const kt = 1 - Math.exp(-dt * (followActive ? 8.5 : 5.5));
     this.camTarget.lerp(this.camTargetGoal, kt);
 
     const { yaw, elev, dist } = this.camPos;

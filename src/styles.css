@@ -270,6 +270,17 @@ kbd {
   transform: translateY(0);
 }
 
+.btn--ghost.is-active {
+  color: #9dfff5;
+  border-color: rgba(100, 242, 228, 0.48);
+  background: rgba(100, 242, 228, 0.1);
+}
+
+.btn--ghost.is-active:hover {
+  border-color: rgba(100, 242, 228, 0.68);
+  background: rgba(100, 242, 228, 0.16);
+}
+
 .btn--block {
   width: 100%;
 }
@@ -728,6 +739,18 @@ kbd {
 
 .action-btn.is-muted .icon {
   color: #ffb45f;
+}
+
+.action-btn.is-active {
+  color: #9dfff5;
+  background: rgba(100, 242, 228, 0.12);
+  border-color: rgba(100, 242, 228, 0.4);
+  box-shadow: inset 0 0 0 1px rgba(100, 242, 228, 0.07);
+}
+
+.action-btn.is-active .icon {
+  color: #9dfff5;
+  opacity: 1;
 }
 
 /* -------------------------------- Touch pad ------------------------------ */
@@ -2343,7 +2366,7 @@ kbd {
   .action-bar {
     right: 12px;
     bottom: 14px;
-    gap: 4px;
+    gap: 3px;
     padding: 4px;
     border-radius: 12px;
   }

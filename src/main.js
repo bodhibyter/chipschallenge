@@ -591,6 +591,20 @@ function toggleMute() {
   ui.setMuteUI(muted);
 }
 
+function toggleFollowView() {
+  if (!world || !ui) return;
+  const enabled = !progress.followView;
+  progress.followView = enabled;
+  saveProgress(progress);
+  world.setFollowMode(enabled);
+  ui.setFollowUI(enabled);
+  if (mode === 'playing' || mode === 'paused') {
+    ui.toast(enabled ? 'AUTO VIEW ON · FOLLOWING CHIP' : 'AUTO VIEW OFF · FULL BOARD', enabled ? 'good' : 'info', 1800);
+  } else {
+    ui.toast(enabled ? 'AUTO VIEW ON' : 'AUTO VIEW OFF', 'info', 1600);
+  }
+}
+
 function gameFrame(now) {
   requestAnimationFrame(gameFrame);
   if (!world || !engine || !engine.state) return;
@@ -668,6 +682,11 @@ function handleKeyDown(event) {
       ui.toast('CAMERA RECENTERED', 'info', 1600);
       return;
     }
+    if (key === 'f' || key === 'F') {
+      event.preventDefault();
+      toggleFollowView();
+      return;
+    }
     if (key === 'k' || key === 'K') {
       event.preventDefault();
       saveCurrentRun({ announce: true, checkpoint: true });
@@ -693,6 +712,9 @@ function handleKeyDown(event) {
     } else if (key === 'k' || key === 'K') {
       event.preventDefault();
       saveCurrentRun({ announce: true, checkpoint: true });
+    } else if (key === 'f' || key === 'F') {
+      event.preventDefault();
+      toggleFollowView();
     } else if (key === 'm' || key === 'M') {
       event.preventDefault();
       toggleMute();
@@ -708,6 +730,9 @@ function handleKeyDown(event) {
     } else if (key === 'n' || key === 'N') {
       event.preventDefault();
       enterLevel(progress.unlocked);
+    } else if (key === 'f' || key === 'F') {
+      event.preventDefault();
+      toggleFollowView();
     } else if (key === 'm' || key === 'M') {
       toggleMute();
     }
@@ -721,6 +746,9 @@ function handleKeyDown(event) {
     } else if (escape) {
       event.preventDefault();
       backToTitle({ focus: true });
+    } else if (key === 'f' || key === 'F') {
+      event.preventDefault();
+      toggleFollowView();
     }
     return;
   }
@@ -774,6 +802,7 @@ function boot() {
     onIntroBack() { backToTitle({ focus: true }); },
     onHudRetry() { retryAttempt(); },
     onHudView() { world.resetView(); ui.toast('CAMERA RECENTERED', 'info', 1600); },
+    onHudFollow() { toggleFollowView(); },
     onHudSound() { toggleMute(); },
     onHudSave() { saveCurrentRun({ announce: true, checkpoint: true }); },
     onHudMenu() { pauseGame(); },
@@ -786,6 +815,7 @@ function boot() {
     onPauseResume() { resumeGame(); },
     onPauseUndo() { undoStep(); },
     onPauseRetry() { retryAttempt(); },
+    onPauseFollow() { toggleFollowView(); },
     onPauseSound() { toggleMute(); },
     onPauseDeck() { backToTitle({ focus: true }); },
     onTouchMove(dir) {
@@ -801,10 +831,20 @@ function boot() {
   ui.setMuteUI(audio.muted);
 
   world = new World(stageEl, { reduceMotion });
+  world.setFollowMode(Boolean(progress.followView));
+  ui.setFollowUI(Boolean(progress.followView));
   world.setSoundHook((name) => {
     unlockAudio();
     playHookSound(name);
   });
+  if (import.meta.env.DEV) {
+    window.__chipspace = {
+      get world() { return world; },
+      get engine() { return engine; },
+      get mode() { return mode; },
+      get progress() { return progress; },
+    };
+  }
 
   window.addEventListener('keydown', handleKeyDown);
   window.addEventListener('keyup', handleKeyUp);
