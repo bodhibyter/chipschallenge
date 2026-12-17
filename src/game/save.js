@@ -6,8 +6,11 @@ import { LEVEL_COUNT } from './levels.js';
 // the exact tick sequence reconstructs the full game state (monsters, traps,
 // sliding blocks, timers, keys, boots, clones, everything).
 
-export const SAVE_KEY = 'chipspace.save.v1';
+export const SAVE_KEY = 'chipspace.saves.v2';
+export const LEGACY_SAVE_KEY = 'chipspace.save.v1';
 export const SAVE_VERSION = 1;
+export const SAVE_LIST_VERSION = 2;
+export const MAX_SAVED_STATES = 8;
 export const MAX_SAVE_TICKS = 360000; // 100 minutes of simulated ticks at 60 Hz
 
 const UINT32_MAX = 0xffffffff;
@@ -23,6 +26,78 @@ function resolveStorage(storage) {
   } catch {
     return null;
   }
+}
+
+let idCounter = 0;
+
+function makeSaveId() {
+  idCounter += 1;
+  const random = Math.random().toString(36).slice(2, 7);
+  return `save-${Date.now().toString(36)}-${idCounter.toString(36)}-${random}`;
+}
+
+function legacyEntry(save) {
+  return { id: `legacy-${save.savedAt}`, save, auto: true };
+}
+
+function normalizeEntry(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const save = normalizeSave(raw.save ?? raw);
+  if (!save) return null;
+  const id = typeof raw.id === 'string' && raw.id.trim() ? raw.id : makeSaveId();
+  return { id, save, auto: Boolean(raw.auto) };
+}
+
+function normalizeList(raw) {
+  if (Array.isArray(raw)) return raw.map(normalizeEntry).filter(Boolean);
+  if (!raw || typeof raw !== 'object' || raw.version !== SAVE_LIST_VERSION || !Array.isArray(raw.saves)) {
+    return null;
+  }
+  return raw.saves.map(normalizeEntry).filter(Boolean);
+}
+
+function sortEntries(entries) {
+  return [...entries].sort((a, b) => b.save.savedAt - a.save.savedAt);
+}
+
+function persistEntries(entries, storage, maxEntries = MAX_SAVED_STATES) {
+  const target = resolveStorage(storage);
+  if (!target) return null;
+  const limit = Math.max(1, Math.floor(maxEntries));
+  let list = sortEntries(entries).slice(0, limit);
+
+  if (list.length === 0) {
+    try {
+      target.removeItem(SAVE_KEY);
+      target.removeItem(LEGACY_SAVE_KEY);
+      return [];
+    } catch {
+      return null;
+    }
+  }
+
+  while (list.length > 0) {
+    try {
+      target.setItem(
+        SAVE_KEY,
+        JSON.stringify({
+          version: SAVE_LIST_VERSION,
+          saves: list.map(({ id, save, auto }) => ({ id, save, auto: Boolean(auto) })),
+        }),
+      );
+      try {
+        target.removeItem(LEGACY_SAVE_KEY);
+      } catch {
+        // Keeping the legacy key is harmless; the list is already saved.
+      }
+      return list;
+    } catch {
+      // Quota or privacy-mode failure: keep the newest states that still fit.
+      if (list.length <= 1) break;
+      list = list.slice(0, -1);
+    }
+  }
+  return null;
 }
 
 export function createRunRecorder({ seedHi = 0, seedLo = 0, runs: initialRuns = [] } = {}) {
@@ -96,30 +171,76 @@ export function normalizeSave(raw, { levelCount = LEVEL_COUNT } = {}) {
   return { version: SAVE_VERSION, levelIndex, seedHi, seedLo, ticks, runs, moves, chips, savedAt };
 }
 
-export function loadSavedRun(storage) {
+export function loadSavedStates(storage) {
   const target = resolveStorage(storage);
-  if (!target) return null;
+  if (!target) return [];
+
+  let list = null;
   try {
     const raw = target.getItem(SAVE_KEY);
-    if (!raw) return null;
-    return normalizeSave(JSON.parse(raw));
+    if (raw) list = normalizeList(JSON.parse(raw));
   } catch {
-    return null;
+    list = null;
   }
+  if (list && list.length > 0) return sortEntries(list);
+
+  // Backward compatibility: migrate a v1 single-save record into the list.
+  try {
+    const legacyRaw = target.getItem(LEGACY_SAVE_KEY);
+    if (legacyRaw) {
+      const legacy = normalizeSave(JSON.parse(legacyRaw));
+      if (legacy) return [legacyEntry(legacy)];
+    }
+  } catch {
+    // Ignore corrupt legacy records.
+  }
+  return [];
+}
+
+export function loadSavedRun(storage) {
+  const latest = loadSavedStates(storage)[0];
+  return latest ? latest.save : null;
+}
+
+export function addSavedState(snapshot, storage, { maxEntries = MAX_SAVED_STATES, id = null, auto = false } = {}) {
+  const normalized = normalizeSave(snapshot);
+  if (!normalized) return null;
+
+  const entries = loadSavedStates(storage);
+  const usedIds = new Set(entries.map((entry) => entry.id));
+  let nextId = typeof id === 'string' && id.trim() ? id : makeSaveId();
+  while (usedIds.has(nextId)) nextId = makeSaveId();
+
+  const entry = { id: nextId, save: normalized, auto: Boolean(auto) };
+  const persisted = persistEntries([entry, ...entries], storage, maxEntries);
+  if (!persisted) return null;
+  return persisted.find((item) => item.id === nextId) || null;
+}
+
+export function updateSavedState(id, snapshot, storage, { maxEntries = MAX_SAVED_STATES } = {}) {
+  const normalized = normalizeSave(snapshot);
+  if (!normalized) return null;
+
+  const entries = loadSavedStates(storage);
+  const existing = entries.find((entry) => entry.id === id);
+  if (!existing) return null;
+
+  const updated = { id, save: normalized, auto: existing.auto };
+  const remaining = entries.filter((entry) => entry.id !== id);
+  const persisted = persistEntries([updated, ...remaining], storage, maxEntries);
+  if (!persisted) return null;
+  return persisted.find((entry) => entry.id === id) || null;
+}
+
+export function removeSavedState(id, storage) {
+  const entries = loadSavedStates(storage);
+  const remaining = entries.filter((entry) => entry.id !== id);
+  if (remaining.length === entries.length) return false;
+  return persistEntries(remaining, storage) !== null;
 }
 
 export function storeSavedRun(snapshot, storage) {
-  const normalized = normalizeSave(snapshot);
-  if (!normalized) return false;
-  const target = resolveStorage(storage);
-  if (!target) return false;
-  try {
-    target.setItem(SAVE_KEY, JSON.stringify(normalized));
-    return true;
-  } catch {
-    // Storage quota or privacy-mode failures leave the run alive in memory.
-    return false;
-  }
+  return Boolean(addSavedState(snapshot, storage));
 }
 
 export function clearSavedRun(storage) {
@@ -127,6 +248,7 @@ export function clearSavedRun(storage) {
   if (!target) return false;
   try {
     target.removeItem(SAVE_KEY);
+    target.removeItem(LEGACY_SAVE_KEY);
     return true;
   } catch {
     return false;

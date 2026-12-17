@@ -84,6 +84,15 @@ export function formatTime(ms, tenths = false) {
   return `${mins}:${String(secs).padStart(2, '0')}`;
 }
 
+function savedStamp(savedAt, prefix = 'SAVED') {
+  if (!Number.isFinite(savedAt) || savedAt <= 0) return `${prefix} —`;
+  const date = new Date(savedAt);
+  if (Number.isNaN(date.getTime())) return `${prefix} —`;
+  const hours = String(date.getHours()).padStart(2, '0');
+  const minutes = String(date.getMinutes()).padStart(2, '0');
+  return `${prefix} ${hours}:${minutes}`;
+}
+
 function el(id) {
   const node = document.getElementById(id);
   if (!node) throw new Error(`Missing UI element #${id}`);
@@ -128,6 +137,10 @@ export class GameUI {
 
     this.toastContainer = el('toast-container');
     this.sectorList = el('sector-list');
+    this.saveList = el('save-list');
+    this.saveEmpty = el('save-empty');
+    this.saveDeckSub = el('save-deck-sub');
+    this.btnResumeLast = el('btn-resume-last');
 
     this.hudSectorId = el('hud-sector-id');
     this.hudSectorName = el('hud-sector-name');
@@ -246,6 +259,7 @@ export class GameUI {
       });
     };
     bind(this.btnEnterGrid, () => this.callbacks.onEnterGrid?.(), 'select');
+    bind(this.btnResumeLast, () => this.callbacks.onResumeLast?.(), 'select');
     bind(this.btnNewRun, () => this.callbacks.onNewRun?.(), 'select');
     bind(this.btnGo, () => this.callbacks.onIntroGo?.(), 'select');
     bind(this.btnIntroBack, () => this.callbacks.onIntroBack?.());
@@ -323,7 +337,7 @@ export class GameUI {
 
   /* --------------------------------- Title ------------------------------- */
 
-  renderTitle(progress, savedRun = null) {
+  renderTitle(progress, savedRun = null, savedStates = null) {
     const clearedCount = Object.keys(progress.completed).length;
     this.titleProgressCount.textContent = `${clearedCount} / ${LEVEL_COUNT} LEVELS CLEARED`;
 
@@ -344,11 +358,11 @@ export class GameUI {
       const savedLevel = LEVELS[savedRun.levelIndex];
       const savedId = sectorNumber(savedRun.levelIndex);
       const savedElapsedMs = savedRun.ticks * 1000 / 60;
-      this.btnEnterEyebrow.textContent = `RESUME RUN · ${formatTime(savedElapsedMs, true)}`;
+      this.btnEnterEyebrow.textContent = `RESUME LAST SAVED · ${formatTime(savedElapsedMs, true)}`;
       this.btnEnterSub.textContent = `LEVEL ${savedId} · ${savedLevel.name} · ${savedRun.moves} MOVES`;
       this.btnEnterGrid.setAttribute(
         'aria-label',
-        `Resume saved run at level ${savedId}, ${savedLevel.name}, ${savedRun.moves} moves, ${formatTime(savedElapsedMs, true)} elapsed.`,
+        `Resume last saved state at level ${savedId}, ${savedLevel.name}, ${savedRun.moves} moves, ${formatTime(savedElapsedMs, true)} elapsed.`,
       );
       this.btnNewRun.hidden = false;
       this.btnNewRunSub.textContent = `FRESH ATTEMPT · LEVEL ${sectorNumber(frontier)} · ${frontierLevel.name}`;
@@ -375,6 +389,8 @@ export class GameUI {
         this.titleProgressHint.textContent = `Level ${sectorNumber(frontier)} is open. Clear it to finish all ${LEVEL_COUNT} levels.`;
       }
     }
+
+    this.renderSavedStates(savedStates, savedRun, progress.unlocked);
 
     this.sectorList.replaceChildren();
     LEVELS.forEach((level, index) => {
@@ -430,11 +446,67 @@ export class GameUI {
     });
   }
 
-  showTitle(progress, { focus = false, savedRun = null } = {}) {
+  renderSavedStates(savedStates = [], savedRun = null, unlocked = LEVEL_COUNT - 1) {
+    let entries = Array.isArray(savedStates) ? savedStates : [];
+    if (entries.length === 0 && savedRun) entries = [{ id: null, save: savedRun }];
+    entries = entries.filter((entry) => {
+      const index = entry?.save?.levelIndex;
+      return Number.isInteger(index) && index >= 0 && index < LEVEL_COUNT && index <= unlocked;
+    });
+
+    this.saveList.replaceChildren();
+    this.saveEmpty.hidden = entries.length > 0;
+    this.btnResumeLast.hidden = entries.length === 0;
+    this.saveDeckSub.textContent = entries.length > 0
+      ? `${entries.length} SAVED STATE${entries.length === 1 ? '' : 'S'} · ENTER RESUMES LAST`
+      : 'AUTOSAVED IN-GRID · PRESS K FOR A CHECKPOINT';
+
+    entries.forEach((entry, position) => {
+      const save = entry.save;
+      const level = LEVELS[save.levelIndex];
+      const id = sectorNumber(save.levelIndex);
+      const elapsedMs = save.ticks * 1000 / 60;
+      const isLatest = position === 0;
+
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = 'save-card';
+      if (isLatest) card.classList.add('is-latest');
+      if (entry.auto) card.classList.add('is-auto');
+      if (entry.id) card.dataset.saveId = entry.id;
+      card.style.setProperty('--accent', level.accent);
+      card.setAttribute(
+        'aria-label',
+        `${isLatest ? 'Latest saved state' : 'Saved state'} at level ${id}, ${level.name}, ${save.chips} of ${level.requiredChips} chips, ${save.moves} moves, ${formatTime(elapsedMs, true)} elapsed. Resume this state.`,
+      );
+
+      const top = span('save-card__top');
+      top.append(span('save-card__num', `LEVEL ${id}`));
+      if (isLatest) top.append(span('save-card__latest', 'LATEST'));
+
+      const name = span('save-card__name', level.name);
+      const meta = span('save-card__meta', `${save.chips}/${level.requiredChips} CHIPS · ${save.moves} MOVES · ${formatTime(elapsedMs, true)}`);
+      const foot = span('save-card__foot');
+      const stamp = span('save-card__time', savedStamp(save.savedAt, entry.auto ? 'AUTO' : 'SAVED'));
+      const resumeLabel = span('save-card__resume', 'RESUME');
+      resumeLabel.append(makeIcon('i-arrow'));
+      foot.append(stamp, resumeLabel);
+      card.append(top, name, meta, foot);
+
+      card.addEventListener('click', (event) => {
+        event.preventDefault();
+        this._sound('select');
+        this.callbacks.onSavedSelect?.(entry.id ?? null);
+      });
+      this.saveList.appendChild(card);
+    });
+  }
+
+  showTitle(progress, { focus = false, savedRun = null, savedStates = null } = {}) {
     this.setChromeVisible(false);
     this._hideOverlaysExcept(this.titleScreen);
     this.titleScreen.hidden = false;
-    this.renderTitle(progress, savedRun);
+    this.renderTitle(progress, savedRun, savedStates);
     if (focus) this._focus(this.btnEnterGrid);
   }
 

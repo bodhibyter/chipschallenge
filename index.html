@@ -232,12 +232,27 @@
               <div class="manual-controls">
                 <span><kbd>WASD</kbd> / <kbd>ARROWS</kbd> move</span>
                 <span><kbd>SPACE</kbd> wait</span>
+                <span><kbd>K</kbd> save state</span>
                 <span><kbd>R</kbd> retry</span>
                 <span><kbd>V</kbd> reset view</span>
                 <span><kbd>ESC</kbd> pause</span>
               </div>
             </aside>
           </div>
+
+          <section class="save-deck" aria-labelledby="save-deck-title">
+            <header class="save-deck__head">
+              <div class="save-deck__heading">
+                <h2 id="save-deck-title">SAVED STATES</h2>
+                <span class="save-deck__sub" id="save-deck-sub">AUTOSAVED IN-GRID · PRESS K FOR A CHECKPOINT</span>
+              </div>
+              <button id="btn-resume-last" class="save-deck__quick" type="button" hidden>
+                <span>RESUME LAST</span><kbd>ENTER</kbd><svg class="icon"><use href="#i-arrow" /></svg>
+              </button>
+            </header>
+            <div id="save-list" class="save-list" role="group" aria-label="Saved states"></div>
+            <p id="save-empty" class="save-empty">NO SAVED STATES YET — PRESS K IN-GRID OR PAUSE TO SAVE A STATE. THE LAST ONE RESUMES WITH ENTER.</p>
+          </section>
 
           <section class="sector-deck" aria-labelledby="sector-deck-title">
             <header class="sector-deck__head">

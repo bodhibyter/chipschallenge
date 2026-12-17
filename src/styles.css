@@ -1181,6 +1181,254 @@ kbd {
   white-space: nowrap;
 }
 
+/* Saved states deck */
+
+.save-deck {
+  padding: 13px 14px 14px;
+  border: 1px solid rgba(136, 205, 255, 0.24);
+  border-radius: 18px;
+  background: linear-gradient(150deg, rgba(9, 18, 32, 0.72), rgba(6, 12, 23, 0.68));
+  backdrop-filter: blur(16px) saturate(1.12);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(168, 232, 255, 0.08);
+}
+
+.save-deck__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+.save-deck__heading {
+  display: flex;
+  align-items: baseline;
+  gap: 6px 12px;
+  flex-wrap: wrap;
+}
+
+.save-deck__head h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.15em;
+  color: var(--cyan);
+  text-transform: uppercase;
+}
+
+.save-deck__sub {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+
+.save-deck__quick {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 10px;
+  border: 1px solid rgba(100, 242, 228, 0.34);
+  border-radius: 10px;
+  background: rgba(100, 242, 228, 0.08);
+  color: var(--cyan);
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: transform 0.18s ease, background 0.18s ease, border-color 0.18s ease;
+}
+
+.save-deck__quick[hidden] {
+  display: none;
+}
+
+.save-deck__quick:hover {
+  transform: translateY(-1px);
+  background: rgba(100, 242, 228, 0.16);
+  border-color: rgba(100, 242, 228, 0.6);
+}
+
+.save-deck__quick:active {
+  transform: translateY(0);
+}
+
+.save-deck__quick:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 2px;
+}
+
+.save-deck__quick .icon {
+  width: 14px;
+  height: 14px;
+}
+
+.save-deck__quick kbd {
+  padding: 2px 5px;
+  border: 1px solid rgba(146, 210, 255, 0.22);
+  border-radius: 4px;
+  background: rgba(6, 13, 24, 0.5);
+  color: #b8d4e7;
+  font-size: 8.5px;
+  font-weight: 500;
+}
+
+.save-list {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.save-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  min-height: 104px;
+  padding: 11px 11px 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: linear-gradient(160deg, rgba(18, 33, 53, 0.74), rgba(8, 15, 27, 0.7));
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  font-family: var(--font-body);
+  transition: transform 0.18s ease, border-color 0.18s ease, background 0.18s ease, box-shadow 0.18s ease;
+}
+
+.save-card::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 2px;
+  background: var(--accent);
+  opacity: 0.8;
+}
+
+.save-card.is-latest::before {
+  background: linear-gradient(90deg, var(--accent), var(--cyan));
+  opacity: 1;
+}
+
+.save-card:hover {
+  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  background: linear-gradient(160deg, rgba(24, 42, 64, 0.82), rgba(9, 17, 30, 0.78));
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.34), 0 0 20px color-mix(in srgb, var(--accent) 15%, transparent);
+}
+
+.save-card:active {
+  transform: translateY(-1px);
+}
+
+.save-card:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.save-card__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.save-card__num {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--accent);
+}
+
+.save-card__latest {
+  padding: 2px 6px;
+  border: 1px solid rgba(255, 213, 120, 0.45);
+  border-radius: 999px;
+  background: rgba(255, 213, 120, 0.12);
+  font-family: var(--font-mono);
+  font-size: 7.5px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  color: var(--amber);
+}
+
+.save-card__name {
+  margin-top: 1px;
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  line-height: 1.2;
+  color: var(--text-bright);
+  text-transform: uppercase;
+}
+
+.save-card__meta {
+  flex: 1;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  line-height: 1.45;
+  color: #8ea7bd;
+  overflow-wrap: anywhere;
+}
+
+.save-card__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 4px;
+  padding-top: 7px;
+  border-top: 1px dashed rgba(146, 210, 255, 0.12);
+  font-family: var(--font-mono);
+  font-size: 8.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.save-card__time {
+  color: var(--dim);
+}
+
+.save-card__resume {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--cyan);
+  font-weight: 600;
+  letter-spacing: 0.1em;
+}
+
+.save-card__resume .icon {
+  width: 12px;
+  height: 12px;
+}
+
+.save-empty {
+  margin: 0;
+  padding: 12px 13px;
+  border: 1px dashed rgba(146, 210, 255, 0.18);
+  border-radius: 12px;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  line-height: 1.5;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.save-empty[hidden] {
+  display: none;
+}
+
 /* Sector select deck */
 
 .sector-deck {
@@ -1918,6 +2166,10 @@ kbd {
   .manual-card {
     padding: 18px 19px 15px;
   }
+
+  .save-list {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 
 @media (max-width: 1020px) {
@@ -1951,6 +2203,10 @@ kbd {
 
   .title-foot {
     display: none;
+  }
+
+  .save-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
@@ -2009,6 +2265,14 @@ kbd {
 
   .sector-deck {
     padding: 11px 11px 12px;
+  }
+
+  .save-deck {
+    padding: 11px 11px 12px;
+  }
+
+  .save-deck__head {
+    margin-bottom: 8px;
   }
 
   .manual-card {
@@ -2115,6 +2379,15 @@ kbd {
 }
 
 @media (max-width: 620px) {
+  .save-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .save-deck__quick {
+    width: 100%;
+    justify-content: center;
+  }
+
   .hud {
     top: 10px;
     left: 10px;

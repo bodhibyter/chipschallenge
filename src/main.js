@@ -15,9 +15,10 @@ import { loadProgress, saveProgress, recordCompletion } from './game/progress.js
 import {
   MAX_SAVE_TICKS,
   createRunRecorder,
-  loadSavedRun,
-  storeSavedRun,
-  clearSavedRun,
+  loadSavedStates,
+  addSavedState,
+  updateSavedState,
+  removeSavedState,
   normalizeSave,
   restoreSavedRun,
 } from './game/save.js';
@@ -46,7 +47,10 @@ let accumulator = 0;
 let lastFrame = 0;
 let waitUntil = 0;
 let attemptSeed = [0, 0];
-let pendingSave = null; // validated snapshot restored from storage or held in memory
+let pendingSave = null; // latest validated snapshot shown on the title screen
+let pendingEntry = null; // { id, save } entry backing the quick-resume action
+let savedStates = []; // title-screen list of resumable saved states, newest first
+let activeSaveId = null; // entry that autosave updates in place during this attempt
 let runRecorder = null; // active attempt's exact tick-input log
 let lastSavedTick = 0;
 
@@ -153,21 +157,20 @@ function startRunTracking() {
   runRecorder = createRunRecorder({ seedHi: attemptSeed[0], seedLo: attemptSeed[1] });
   lastSavedTick = 0;
   pendingSave = null;
-  clearSavedRun();
+  pendingEntry = null;
+  activeSaveId = null;
+  // Previous saved states stay in the list; this attempt starts a new entry on its first save.
 }
 
 function suspendRunTracking() {
   runRecorder = null;
   lastSavedTick = 0;
-}
-
-function stopRunTracking() {
-  suspendRunTracking();
+  activeSaveId = null;
+  pendingEntry = null;
   pendingSave = null;
-  clearSavedRun();
 }
 
-function saveCurrentRun({ announce = false } = {}) {
+function saveCurrentRun({ announce = false, checkpoint = false } = {}) {
   if (!runRecorder || !engine || !engine.state || !definition) {
     if (announce) ui?.toast('NO ACTIVE RUN TO SAVE', 'warn', 1600);
     return false;
@@ -178,10 +181,31 @@ function saveCurrentRun({ announce = false } = {}) {
   }
   const snapshot = runRecorder.snapshot({ levelIndex, state: engine.state });
   const normalized = normalizeSave(snapshot);
-  const stored = storeSavedRun(snapshot);
-  if (normalized) pendingSave = normalized;
+  if (!normalized) {
+    if (announce) ui?.toast('SAVE UNAVAILABLE', 'error', 2200);
+    return false;
+  }
+
+  // Autosave, pause and page-hide refresh this attempt's rolling entry in place.
+  // Manual saves (K / HUD button) append an immutable checkpoint and leave the
+  // rolling entry untouched, so earlier moments stay selectable.
+  let entry = null;
+  if (checkpoint) {
+    entry = addSavedState(normalized, undefined, { auto: false });
+  } else if (activeSaveId) {
+    entry = updateSavedState(activeSaveId, normalized);
+    if (!entry) entry = addSavedState(normalized, undefined, { auto: true });
+  } else {
+    entry = addSavedState(normalized, undefined, { auto: true });
+  }
+
+  if (entry) {
+    if (!checkpoint) activeSaveId = entry.id;
+    pendingEntry = entry;
+    pendingSave = entry.save;
+  }
   lastSavedTick = runRecorder.ticks;
-  if (stored) {
+  if (entry) {
     if (announce) ui?.toast(`RUN SAVED · ${engine.state.steps} MOVES`, 'good', 1800);
     return true;
   }
@@ -193,29 +217,37 @@ function persistActiveRun() {
   if (runRecorder && (mode === 'playing' || mode === 'paused')) saveCurrentRun();
 }
 
-function refreshPendingSave() {
-  const save = pendingSave || loadSavedRun();
-  if (!save) return null;
-  if (save.levelIndex < 0 || save.levelIndex >= LEVEL_COUNT || save.levelIndex > progress.unlocked) {
-    pendingSave = null;
-    clearSavedRun();
-    return null;
-  }
-  pendingSave = save;
-  return save;
+function refreshSavedStates() {
+  savedStates = loadSavedStates().filter(({ save }) => (
+    save.levelIndex >= 0 && save.levelIndex < LEVEL_COUNT && save.levelIndex <= progress.unlocked
+  ));
+  pendingEntry = savedStates[0] || null;
+  pendingSave = pendingEntry ? pendingEntry.save : null;
+  return savedStates;
 }
 
-function resumeSavedRun() {
-  if (mode !== 'title' || !pendingSave) return;
-  const save = pendingSave;
-  const index = save.levelIndex;
-  if (index < 0 || index >= LEVEL_COUNT || index > progress.unlocked) {
-    pendingSave = null;
-    clearSavedRun();
-    ui.showTitle(progress, { focus: true, savedRun: null });
-    ui.toast('SAVED RUN LOCKED — START A FRESH RUN', 'warn', 2600);
+function resumeSavedRun(entryId = null) {
+  if (mode !== 'title') return;
+  const states = refreshSavedStates();
+  const entry = entryId ? states.find((item) => item.id === entryId) : pendingEntry;
+  if (!entry) {
+    if (entryId) {
+      ui.showTitle(progress, { focus: false, savedRun: pendingSave, savedStates: states });
+      ui.toast('SAVED STATE NOT FOUND', 'warn', 2400);
+    }
     return;
   }
+
+  const save = entry.save;
+  const index = save.levelIndex;
+  if (index < 0 || index >= LEVEL_COUNT || index > progress.unlocked) {
+    removeSavedState(entry.id);
+    const remaining = refreshSavedStates();
+    ui.showTitle(progress, { focus: true, savedRun: pendingSave, savedStates: remaining });
+    ui.toast('SAVED STATE LOCKED — START A FRESH RUN', 'warn', 2600);
+    return;
+  }
+
   try {
     const def = LEVELS[index];
     const raw = restoreSavedRun(engine, def, save);
@@ -228,6 +260,11 @@ function resumeSavedRun() {
       runs: save.runs,
     });
     lastSavedTick = save.ticks;
+    // Resumed autosave entries keep rolling; checkpoints are immutable and get
+    // a fresh rolling entry on the next autosave/pause.
+    activeSaveId = entry.auto ? entry.id : null;
+    pendingEntry = entry;
+    pendingSave = save;
     clearInputs();
     waitUntil = 0;
     accumulator = 0;
@@ -241,15 +278,17 @@ function resumeSavedRun() {
     audio.levelStart();
     ui.toast(`RUN RESUMED · ${raw.steps} MOVES`, 'good', 2000);
   } catch (error) {
-    stopRunTracking();
+    suspendRunTracking();
     clearInputs();
     accumulator = 0;
     mode = 'title';
     world.setPaused(false);
     loadAttractLevel();
     ui.setChromeVisible(false);
-    ui.showTitle(progress, { focus: true, savedRun: null });
-    ui.toast(`SAVED RUN UNREADABLE — ${error.message}`, 'error', 3200);
+    removeSavedState(entry.id);
+    const remaining = refreshSavedStates();
+    ui.showTitle(progress, { focus: true, savedRun: pendingSave, savedStates: remaining });
+    ui.toast(`SAVED STATE UNREADABLE — ${error.message}`, 'error', 3200);
   }
 }
 
@@ -324,7 +363,7 @@ function handleAudioAndMetaEvents(events) {
 
 function finishWin() {
   if (mode !== 'playing') return;
-  stopRunTracking();
+  suspendRunTracking();
   const raw = engine.state;
   const state = uiState(raw);
   const result = recordCompletion(progress, levelIndex, {
@@ -350,7 +389,7 @@ function finishWin() {
 
 function finishDeath(reason) {
   if (mode !== 'playing') return;
-  stopRunTracking();
+  suspendRunTracking();
   const raw = engine.state;
   const state = uiState(raw);
   const cause = CAUSE_BY_REASON[reason] || 'glitch';
@@ -483,9 +522,9 @@ function backToTitle({ focus = true } = {}) {
   accumulator = 0;
   world.setPaused(false);
   loadAttractLevel();
-  pendingSave = refreshPendingSave();
+  const states = refreshSavedStates();
   ui.setChromeVisible(false);
-  ui.showTitle(progress, { focus, savedRun: pendingSave });
+  ui.showTitle(progress, { focus, savedRun: pendingSave, savedStates: states });
 }
 
 function nextSector() {
@@ -577,7 +616,7 @@ function handleKeyDown(event) {
     }
     if (key === 'k' || key === 'K') {
       event.preventDefault();
-      saveCurrentRun({ announce: true });
+      saveCurrentRun({ announce: true, checkpoint: true });
       return;
     }
     if (key === 'm' || key === 'M') {
@@ -599,7 +638,7 @@ function handleKeyDown(event) {
       retryAttempt();
     } else if (key === 'k' || key === 'K') {
       event.preventDefault();
-      saveCurrentRun({ announce: true });
+      saveCurrentRun({ announce: true, checkpoint: true });
     } else if (key === 'm' || key === 'M') {
       event.preventDefault();
       toggleMute();
@@ -667,9 +706,14 @@ function boot() {
       else audio.uiClick();
     },
     onEnterGrid() {
-      if (pendingSave) resumeSavedRun();
+      if (pendingEntry) resumeSavedRun(pendingEntry.id);
       else enterLevel(progress.unlocked);
     },
+    onResumeLast() {
+      if (pendingEntry) resumeSavedRun(pendingEntry.id);
+      else enterLevel(progress.unlocked);
+    },
+    onSavedSelect(id) { resumeSavedRun(id); },
     onNewRun() { enterLevel(progress.unlocked); },
     onCardSelect(index) { enterLevel(index); },
     onIntroGo() { startAttempt(); },
@@ -677,7 +721,7 @@ function boot() {
     onHudRetry() { retryAttempt(); },
     onHudView() { world.resetView(); ui.toast('CAMERA RECENTERED', 'info', 1600); },
     onHudSound() { toggleMute(); },
-    onHudSave() { saveCurrentRun({ announce: true }); },
+    onHudSave() { saveCurrentRun({ announce: true, checkpoint: true }); },
     onHudMenu() { pauseGame(); },
     onDeathRetry() { retryAttempt(); },
     onDeathMenu() { backToTitle({ focus: true }); },
@@ -718,10 +762,10 @@ function boot() {
     .then((loaded) => {
       engine = loaded;
       loadAttractLevel();
-      pendingSave = refreshPendingSave();
+      const states = refreshSavedStates();
       mode = 'title';
       lastFrame = performance.now();
-      ui.showTitle(progress, { focus: false, savedRun: pendingSave });
+      ui.showTitle(progress, { focus: false, savedRun: pendingSave, savedStates: states });
       requestAnimationFrame(gameFrame);
     })
     .catch((error) => {

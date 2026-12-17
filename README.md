@@ -35,7 +35,7 @@ npm test           # WebAssembly rules tests, original-map catalog, full Lesson 
 | `WASD` / arrow keys | Move one tile (or wait while blocked) |
 | `Space` | Wait one beat |
 | `R` | Retry the current level |
-| `K` | Save the current run now |
+| `K` | Save a checkpoint of the current run |
 | `V` | Reset camera to the full-board view |
 | Mouse drag / touch drag on canvas | Orbit camera |
 | Mouse wheel / pinch | Zoom camera |
@@ -76,10 +76,12 @@ That gives the browser port the full native rules: 60 Hz tick timing, input buff
 
 ### Save & resume
 
-- Runs autosave every 60 ticks (~1 second) and when paused or when leaving to the title screen; `K` saves immediately.
-- The title screen offers **Resume run** (with level, moves, and elapsed time) alongside a fresh attempt option. Starting a fresh run or retrying clears the previous save.
+- Each run keeps one rolling autosave, refreshed every 60 ticks (~1 second), when paused, or when leaving to the title screen. Pressing `K` or **Save run** appends a separate, immutable checkpoint and leaves the rolling autosave untouched.
+- The title screen keeps a **Saved states** list (newest first, up to 8): every card shows the level, chips, moves, elapsed time, a `SAVED` or `AUTO` stamp, and a `LATEST` badge. Select any card to resume it.
+- When saved states exist, the primary title action becomes **Resume last saved**, and `Enter` (or the **Resume last** button in the list header) resumes the newest entry. Starting a fresh attempt or retrying keeps earlier saved states in the list.
+- Resuming a rolling autosave entry continues updating it in place. Resuming a checkpoint leaves the checkpoint immutable and starts a fresh rolling autosave entry on the next autosave or pause.
 - Saved runs store the seed and the exact opaque-arrow tick inputs, so resuming replays the run deterministically through the original simulation core and restores the same positions, monsters, traps, keys, boots, chips, timer, and RNG state.
-- Saves live in `localStorage` under `chipspace.save.v1`. Corrupted or tampered saves are rejected on resume with a clear fallback to the title screen; completed and game-over runs are cleared.
+- Saves live in `localStorage` under `chipspace.saves.v2` (legacy `chipspace.save.v1` saves are migrated into the list). Corrupted or tampered entries are removed when selected, with an error toast, while the remaining saved states stay available.
 
 ## Project layout
 
@@ -101,7 +103,7 @@ public/CHIPCORE_LICENSE.txt  License for the compiled chipdx core
 tests/helpers.js          WebAssembly boot + test helpers
 tests/engine.test.js      Rules tests: chips, sockets, keys, green locks, hazards, time limit
 tests/levels.test.js      Catalog integrity, all-level load check, Lesson 1 walkthrough
-tests/save.test.js        Recorder replay, save round-trip, tamper rejection, resume continuation
+tests/save.test.js        Recorder replay, saved-state list, checkpoints/autosave, migration, tamper rejection
 ```
 
 ### Design notes
