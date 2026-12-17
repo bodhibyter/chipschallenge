@@ -188,6 +188,7 @@ export class World {
       floor: new RoundedBoxGeometry(0.94, 0.15, 0.94, 2, 0.055),
       floorTop: new RoundedBoxGeometry(0.74, 0.028, 0.74, 2, 0.018),
       wall: new RoundedBoxGeometry(0.92, 1.0, 0.92, 2, 0.08),
+      wallFrame: new THREE.EdgesGeometry(new THREE.BoxGeometry(0.96, 1.02, 0.96)),
       wallCap: new RoundedBoxGeometry(0.64, 0.055, 0.64, 2, 0.025),
       wallTrim: new RoundedBoxGeometry(0.8, 0.032, 0.8, 2, 0.018),
       chipOuter: new THREE.CylinderGeometry(0.28, 0.28, 0.075, 6, 1),
@@ -239,12 +240,17 @@ export class World {
       floorTopB: new THREE.MeshStandardMaterial({
         color: '#1f3446', roughness: 0.36, metalness: 0.52, emissive: '#0a2c38', emissiveIntensity: 0.3,
       }),
-      wall: new THREE.MeshStandardMaterial({ color: '#111827', roughness: 0.5, metalness: 0.45 }),
+      wall: new THREE.MeshStandardMaterial({
+        color: '#355d78', roughness: 0.46, metalness: 0.2, emissive: '#0d3d58', emissiveIntensity: 0.55,
+      }),
       wallCap: new THREE.MeshStandardMaterial({
-        color: '#1a3d4a', roughness: 0.3, metalness: 0.6, emissive: '#2a8fa6', emissiveIntensity: 0.35,
+        color: '#58c7d9', roughness: 0.28, metalness: 0.35, emissive: '#5ce9ff', emissiveIntensity: 0.8,
       }),
       wallTrim: new THREE.MeshStandardMaterial({
-        color: '#0e2a33', roughness: 0.25, metalness: 0.45, emissive: '#31d6e0', emissiveIntensity: 0.55,
+        color: '#2f9eb5', roughness: 0.25, metalness: 0.3, emissive: '#5de8ff', emissiveIntensity: 1.1,
+      }),
+      wallOutline: new THREE.LineBasicMaterial({
+        color: '#a2f4ff', transparent: true, opacity: 0.68, toneMapped: false, depthWrite: false,
       }),
       chipOuter: new THREE.MeshStandardMaterial({
         color: '#0f6472', roughness: 0.25, metalness: 0.55, emissive: '#27c7d9', emissiveIntensity: 0.62,
@@ -649,6 +655,8 @@ export class World {
       body.position.y = 0.47;
       body.castShadow = true;
       body.receiveShadow = true;
+      const outline = new THREE.LineSegments(this.geo.wallFrame, this.mats.wallOutline);
+      outline.position.y = 0.47;
       const trim = new THREE.Mesh(this.geo.wallTrim, this.mats.wallTrim);
       trim.position.y = 0.958;
       trim.receiveShadow = true;
@@ -656,7 +664,7 @@ export class World {
       cap.position.y = 1.01;
       cap.castShadow = true;
       cap.receiveShadow = true;
-      group.add(body, trim, cap);
+      group.add(body, outline, trim, cap);
     } else {
       const light = (x + y) % 2 === 0;
       const base = new THREE.Mesh(this.geo.floor, light ? this.mats.floorA : this.mats.floorB);

@@ -218,6 +218,9 @@ export function buildNativeTile(host, visual, terrainName, x, y, state) {
     case 'Wall': {
       addBaseFloor(host, g, x, y);
       addWallShape(host, g, host.mats.wall, host.mats.wallTrim, host.mats.wallCap);
+      const outline = new THREE.LineSegments(host.geo.wallFrame, host.mats.wallOutline);
+      outline.position.y = 0.47;
+      g.add(outline);
       break;
     }
     case 'DirtBlock': {
