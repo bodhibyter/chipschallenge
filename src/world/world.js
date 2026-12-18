@@ -16,6 +16,14 @@ const FACING_YAW = { down: 0, right: Math.PI / 2, up: Math.PI, left: -Math.PI / 
 const KEY_COLORS = { r: '#ff5f6d', b: '#4aa8ff', y: '#ffd34e', g: '#4bff9e' };
 const BOOT_COLORS = { flippers: '#4fe8ff', fire: '#ff7a3d', suction: '#c084ff' };
 const FORCE_YAW = { up: 0, down: Math.PI, left: Math.PI / 2, right: -Math.PI / 2 };
+// Close-up follow framing amplifies specular bloom and key-light glare; tone
+// the post-processing and key light down only while auto-follow is active.
+const VIEW_EXPOSURE = 1.08;
+const FOLLOW_VIEW_EXPOSURE = 0.94;
+const VIEW_BLOOM_STRENGTH = 0.36;
+const FOLLOW_VIEW_BLOOM_STRENGTH = 0.2;
+const KEY_LIGHT_INTENSITY = 2.45;
+const FOLLOW_KEY_LIGHT_INTENSITY = 1.8;
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -147,7 +155,7 @@ export class World {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.08;
+    this.renderer.toneMappingExposure = VIEW_EXPOSURE;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.domElement.className = 'world-canvas';
@@ -446,7 +454,7 @@ export class World {
     this.scene.add(new THREE.HemisphereLight(0xa8e7ff, 0x2b1a3c, 1.0));
     this.scene.add(new THREE.AmbientLight(0x31466b, 0.28));
 
-    const key = new THREE.DirectionalLight(0xffe7cf, 2.45);
+    const key = new THREE.DirectionalLight(0xffe7cf, KEY_LIGHT_INTENSITY);
     key.position.set(7, 14, 9);
     key.target.position.set(0, 0, 0);
     key.castShadow = true;
@@ -459,6 +467,7 @@ export class World {
     key.shadow.camera.far = 40;
     key.shadow.bias = -0.0005;
     key.shadow.normalBias = 0.025;
+    this.keyLight = key;
     this.scene.add(key);
     this.scene.add(key.target);
 
@@ -573,10 +582,17 @@ export class World {
     this.composer = new EffectComposer(this.renderer);
     this.renderPass = new RenderPass(this.scene, this.camera);
     this.composer.addPass(this.renderPass);
-    this.bloomPass = new UnrealBloomPass(new THREE.Vector2(800, 600), 0.36, 0.48, 0.85);
+    this.bloomPass = new UnrealBloomPass(new THREE.Vector2(800, 600), VIEW_BLOOM_STRENGTH, 0.48, 0.85);
     this.composer.addPass(this.bloomPass);
     this.outputPass = new OutputPass();
     this.composer.addPass(this.outputPass);
+  }
+
+  _applyViewLighting(followActive) {
+    const reduceGlare = Boolean(followActive);
+    this.renderer.toneMappingExposure = reduceGlare ? FOLLOW_VIEW_EXPOSURE : VIEW_EXPOSURE;
+    this.bloomPass.strength = reduceGlare ? FOLLOW_VIEW_BLOOM_STRENGTH : VIEW_BLOOM_STRENGTH;
+    if (this.keyLight) this.keyLight.intensity = reduceGlare ? FOLLOW_KEY_LIGHT_INTENSITY : KEY_LIGHT_INTENSITY;
   }
 
   _bindInput() {
@@ -1537,6 +1553,7 @@ export class World {
     this.defaultDist = this._fitCameraDistance();
     this.attractDist = clamp(Math.max(this.cols, this.rows) * 0.7 + 2.8, 12.5, 19);
     const followActive = !attract && this.follow && this.playerRoot;
+    this._applyViewLighting(followActive);
     let startDist = this.defaultDist;
     if (attract) startDist = this.attractDist;
     else if (followActive) startDist = this._followDistance();
@@ -1812,6 +1829,7 @@ export class World {
     this.defaultDist = this._fitCameraDistance();
     this.attractDist = clamp(this.cols * 0.82 + 2.8, 12.5, 16.5);
     const followActive = !attract && this.follow && this.playerRoot;
+    this._applyViewLighting(followActive);
     let startDist = this.defaultDist;
     if (attract) startDist = this.attractDist;
     else if (followActive) startDist = this._followDistance();
@@ -1893,7 +1911,11 @@ export class World {
     this.follow = Boolean(enabled);
     if (this.follow) this.followZoom = 1;
     this.zoomed = false;
-    if (this.attract || !this.cols || !this.rows) return;
+    if (this.attract || !this.cols || !this.rows) {
+      this._applyViewLighting(false);
+      return;
+    }
+    this._applyViewLighting(this.follow);
     this.camGoal.dist = this.follow ? this._followDistance() : this.defaultDist;
     if (this.follow && this.playerRoot) {
       this.camTargetGoal.set(this.playerRoot.position.x, 0.42, this.playerRoot.position.z);
