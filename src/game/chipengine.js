@@ -14,7 +14,9 @@ export const TERRAIN_NAMES = [
   'RecessedWall', 'LilyPad',
 ];
 
-export const INPUT = { UP: 1, LEFT: 2, DOWN: 4, RIGHT: 8 };
+// TIME_BONUS borrows chipdx's otherwise unused START input bit to carry a
+// +30-second countdown extension in the deterministic tick stream.
+export const INPUT = { UP: 1, LEFT: 2, DOWN: 4, RIGHT: 8, TIME_BONUS: 0x40 };
 
 const decoder = new TextDecoder('utf-8');
 const encoder = new TextEncoder();

@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { INPUT } from '../src/game/chipengine.js';
 import { bootEngine, makeLevel, press, playerOf, gameOverEvent } from './helpers.js';
 
 // TERRAIN_NAMES codes used below: 1 Floor, 2 Wall, 9 Exit, 4 BlueLock,
@@ -189,4 +190,45 @@ test('the timer ends the run when the level time limit expires', async () => {
   assert.equal(engine.state.time, 60);
   assert.equal(gameOverEvent(events).reason, 'TimeOut');
   assert.ok(result);
+});
+
+test('the time bonus input adds 30 seconds to a timed level', async () => {
+  const engine = await bootEngine();
+  engine.loadLevel(
+    makeLevel({
+      width: 3,
+      height: 3,
+      terrain: [WALL, WALL, WALL, WALL, FLOOR, WALL, WALL, WALL, WALL],
+      entities: [{ kind: 'Player', pos: [1, 1] }],
+      timeLimit: 1,
+    }),
+  );
+
+  for (let i = 0; i < 30; i += 1) engine.tick(0);
+  const extended = engine.tick(INPUT.TIME_BONUS);
+  assert.equal(extended.state.timeState, 'Running');
+  assert.equal(extended.state.field.timeLimit, 31);
+
+  // Past the original 1s limit: the bonus keeps the run alive.
+  for (let i = 0; i < 40; i += 1) engine.tick(0);
+  assert.equal(engine.state.time, 71);
+  assert.equal(engine.state.timeState, 'Running');
+  assert.equal(engine.state.field.timeLimit, 31);
+});
+
+test('the time bonus input is ignored on levels with no time limit', async () => {
+  const engine = await bootEngine();
+  engine.loadLevel(
+    makeLevel({
+      width: 3,
+      height: 3,
+      terrain: [WALL, WALL, WALL, WALL, FLOOR, WALL, WALL, WALL, WALL],
+      entities: [{ kind: 'Player', pos: [1, 1] }],
+      timeLimit: 0,
+    }),
+  );
+
+  const bonus = engine.tick(INPUT.TIME_BONUS);
+  assert.equal(bonus.state.timeState, 'Running');
+  assert.equal(bonus.state.field.timeLimit, 0);
 });

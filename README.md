@@ -34,6 +34,7 @@ npm test           # WebAssembly rules tests, original-map catalog, full Lesson 
 |---|---|
 | `WASD` / arrow keys | Move one tile (or wait while blocked) |
 | `Space` | Wait one beat |
+| `T` or `+` | Add 30 seconds to the level countdown (timed levels only) |
 | `Z` or `Ctrl/Cmd+Z` | Undo the last step (also available from pause and death screens) |
 | `R` | Retry the current level |
 | `K` | Save a checkpoint of the current run |
@@ -75,6 +76,12 @@ That gives the browser port the full native rules: 60 Hz tick timing, input buff
   - Suction boots stop force-floor sliding.
 - **Monsters** — bugs, fireballs, pink balls, tanks, gliders, teeth, walkers, blobs, paramecia, and thieves follow their original movement rules and timing.
 - **Warp pads** — teleport pairs move Chip around the board; connections follow the level's original routing.
+
+### Extra time
+
+- Press `T` (or `+`/`=`) during play to extend the current level's countdown by 30 seconds. The extension is applied inside the simulation core, so it can rescue a run at the edge of expiry.
+- Each press is recorded in the deterministic tick log: saves, resume, and undo replay the extension at the same moment, and the HUD, win screen, and time-limit status use the extended limit.
+- Levels with no time limit ignore the shortcut and show a short toast.
 
 ### Save & resume
 

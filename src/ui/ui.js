@@ -547,7 +547,7 @@ export class GameUI {
     this.hudSectorTagline.textContent = `ORIGINAL LEVEL ${definition.id} OF ${LEVEL_COUNT} · PASS ${passwordLabel(definition)}`;
     this.hudDiff.textContent = passwordLabel(definition);
     this.hudDiff.setAttribute('aria-label', `Password ${definition.password || 'none'}`);
-    this.hudPar.textContent = definition.timeLimit > 0 ? `${definition.timeLimit}s LIMIT` : 'NO LIMIT';
+    this.hudPar.textContent = state.timeLimit > 0 ? `${state.timeLimit}s LIMIT` : 'NO LIMIT';
     this.updateHud(state);
   }
 
@@ -601,9 +601,10 @@ export class GameUI {
   showWin({ levelIndex, definition, state, result, elapsedMs, isFinal }) {
     const id = sectorNumber(levelIndex);
     const { entry, parMet, isNewBestMoves, isNewBestTime, unlockedNewSector } = result;
-    const limitMs = definition.timeLimit > 0 ? definition.timeLimit * 1000 : null;
+    const limitSec = state.timeLimit ?? definition.timeLimit;
+    const limitMs = limitSec > 0 ? limitSec * 1000 : null;
     const timeLeftMs = limitMs != null ? Math.max(0, limitMs - elapsedMs) : null;
-    const overSec = limitMs != null ? Math.max(0, Math.ceil(elapsedMs / 1000) - definition.timeLimit) : 0;
+    const overSec = limitMs != null ? Math.max(0, Math.ceil(elapsedMs / 1000) - limitSec) : 0;
 
     this._hideOverlaysExcept(this.winScreen);
     this.winScreen.hidden = false;
@@ -618,13 +619,13 @@ export class GameUI {
     if (limitMs == null) {
       this.winMessage.textContent = `Portal accepted. You cleared ${definition.name}.${bestNote}`;
     } else if (parMet) {
-      this.winMessage.textContent = `Portal accepted. A clean route through ${definition.name} within the ${definition.timeLimit}s limit.${bestNote}`;
+      this.winMessage.textContent = `Portal accepted. A clean route through ${definition.name} within the ${limitSec}s limit.${bestNote}`;
     } else {
-      this.winMessage.textContent = `Portal accepted. You cleared ${definition.name} ${overSec}s over the ${definition.timeLimit}s limit — the route can still be tightened.${bestNote}`;
+      this.winMessage.textContent = `Portal accepted. You cleared ${definition.name} ${overSec}s over the ${limitSec}s limit — the route can still be tightened.${bestNote}`;
     }
 
     this.winMoves.textContent = String(state.moves);
-    this.winPar.textContent = limitMs == null ? 'NO LIMIT' : `${definition.timeLimit}s LIMIT`;
+    this.winPar.textContent = limitMs == null ? 'NO LIMIT' : `${limitSec}s LIMIT`;
     this.winTime.textContent = formatTime(elapsedMs, true);
     this.winChips.textContent = `${state.chipsCollected} / ${state.chipsTotal}`;
     this.winBest.textContent = String(entry.bestMoves ?? state.moves);

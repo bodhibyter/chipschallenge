@@ -273,7 +273,9 @@ export function findLastActionTick(runs) {
   for (const [count, mask] of runs) {
     if (!Number.isInteger(count) || count < 1) throw new TypeError('Invalid input run length');
     if (!Number.isInteger(mask) || mask < 0 || mask > 0xff) throw new TypeError('Invalid input mask');
-    if ((mask & ~previousMask) !== 0) lastAction = tick;
+    // Only direction presses are player actions. High input bits carry
+    // shortcuts such as TIME_BONUS and must not swallow an undo step.
+    if (((mask & ~previousMask) & 0x0f) !== 0) lastAction = tick;
     tick += count;
     previousMask = mask;
   }

@@ -27,7 +27,7 @@ import {
 } from './game/save.js';
 import { World } from './world/world.js';
 import { GameAudio } from './game/audio.js';
-import { GameUI } from './ui/ui.js';
+import { GameUI, formatTime } from './ui/ui.js';
 
 const stageEl = document.getElementById('stage');
 const progress = loadProgress();
@@ -56,6 +56,7 @@ let savedStates = []; // title-screen list of resumable saved states, newest fir
 let activeSaveId = null; // entry that autosave updates in place during this attempt
 let runRecorder = null; // active attempt's exact tick-input log
 let lastSavedTick = 0;
+let timeBonusPending = 0; // queued +30s countdown extensions for the next ticks
 
 const inputHeld = new Set();
 const inputPulse = new Set();
@@ -136,9 +137,9 @@ function uiState(raw) {
       ice: raw.boots.iceSkates,
     },
     time: raw.time,
-    timeLimit: definition?.timeLimit ?? raw.field.timeLimit,
-    timeLeftMs: (definition?.timeLimit ?? raw.field.timeLimit) > 0
-      ? Math.max(0, (definition?.timeLimit ?? raw.field.timeLimit) * 1000 - raw.time * 1000 / TICKS_PER_SECOND)
+    timeLimit: raw.field.timeLimit,
+    timeLeftMs: raw.field.timeLimit > 0
+      ? Math.max(0, raw.field.timeLimit * 1000 - raw.time * 1000 / TICKS_PER_SECOND)
       : null,
   };
 }
@@ -298,6 +299,7 @@ function resumeSavedRun(entryId = null) {
 function clearInputs() {
   inputHeld.clear();
   inputPulse.clear();
+  timeBonusPending = 0;
 }
 
 function inputMask() {
@@ -366,13 +368,14 @@ function handleAudioAndMetaEvents(events) {
 
 function finishWin() {
   if (mode !== 'playing') return;
+  timeBonusPending = 0;
   suspendRunTracking();
   const raw = engine.state;
   const state = uiState(raw);
   const result = recordCompletion(progress, levelIndex, {
     moves: state.moves,
     timeMs: elapsedMs(),
-    timeLimitSec: definition.timeLimit,
+    timeLimitSec: state.timeLimit,
   });
   saveProgress(progress);
   mode = 'win';
@@ -394,6 +397,7 @@ function finishDeath(reason) {
   if (mode !== 'playing') return;
   // Keep the input recorder alive so the fatal step can be undone from the
   // death screen; failed runs are never autosaved or saved on exit.
+  timeBonusPending = 0;
   const raw = engine.state;
   const state = uiState(raw);
   const cause = CAUSE_BY_REASON[reason] || 'glitch';
@@ -584,6 +588,19 @@ function undoStep() {
   }
 }
 
+function addTimeBonus() {
+  if (mode !== 'playing' || !engine?.state) return;
+  const raw = engine.state;
+  const limitSec = raw.field?.timeLimit ?? 0;
+  if (!(limitSec > 0)) {
+    ui?.toast('NO TIME LIMIT TO EXTEND', 'info', 1600);
+    return;
+  }
+  timeBonusPending += 1;
+  const leftMs = Math.max(0, limitSec * 1000 - raw.time * 1000 / TICKS_PER_SECOND);
+  ui?.toast(`TIME +30s · ${formatTime(leftMs + timeBonusPending * 30000)} LEFT`, 'good', 1800);
+}
+
 function toggleMute() {
   const muted = audio.toggleMuted();
   progress.muted = muted;
@@ -614,10 +631,14 @@ function gameFrame(now) {
   if (mode === 'playing') {
     accumulator += dt;
     let ticks = 0;
-    const suppressed = now < waitUntil;
     while (accumulator >= TICK_MS && ticks < MAX_TICKS_PER_FRAME && mode === 'playing') {
       accumulator -= TICK_MS;
-      const mask = suppressed ? 0 : inputMask();
+      const suppressed = now < waitUntil;
+      let mask = suppressed ? 0 : inputMask();
+      if (!suppressed && timeBonusPending > 0) {
+        mask |= INPUT.TIME_BONUS;
+        timeBonusPending -= 1;
+      }
       inputPulse.clear();
       runTick(mask);
       ticks++;
@@ -664,6 +685,11 @@ function handleKeyDown(event) {
     if (space) {
       event.preventDefault();
       waitBeat();
+      return;
+    }
+    if (key === 't' || key === 'T' || key === '+' || key === '=') {
+      event.preventDefault();
+      if (!event.repeat) addTimeBonus();
       return;
     }
     if (escape) {

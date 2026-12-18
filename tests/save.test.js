@@ -108,6 +108,9 @@ test('last action detection finds rising direction edges in run-length input', (
   assert.equal(findLastActionTick([[2, INPUT.UP], [2, INPUT.UP | INPUT.RIGHT]]), 2);
   // Releasing a direction is not an action; pressing it again is.
   assert.equal(findLastActionTick([[3, INPUT.RIGHT], [2, 0], [5, INPUT.RIGHT]]), 5);
+  // Time-bonus ticks are not player moves, even when they share a direction tick.
+  assert.equal(findLastActionTick([[4, INPUT.RIGHT], [2, INPUT.RIGHT | INPUT.TIME_BONUS], [2, INPUT.RIGHT]]), 0);
+  assert.equal(findLastActionTick([[5, 0], [1, INPUT.TIME_BONUS], [4, 0]]), -1);
   assert.equal(findLastActionTick([[10, 0]]), -1);
   assert.equal(findLastActionTick([]), -1);
 });
@@ -203,6 +206,54 @@ test('a lethal final action can be rewound to the last safe prefix', async () =>
   assert.equal(revived.time, 0);
   assert.equal(playerOf(revived).x, 1);
   assert.equal(playerOf(revived).y, 1);
+});
+
+test('time bonus ticks survive deterministic saves, replay, and undo', async () => {
+  const level = makeLevel({
+    width: 4,
+    height: 3,
+    terrain: [2, 2, 2, 2, 2, 1, 1, 2, 2, 2, 2, 2],
+    entities: [{ kind: 'Player', pos: [1, 1] }],
+    timeLimit: 1,
+  });
+  const seedHi = 3;
+  const seedLo = 4;
+  const original = await bootEngine();
+  original.loadLevel(level, seedHi, seedLo);
+  const recorder = createRunRecorder({ seedHi, seedLo });
+  const masks = [];
+  for (let i = 0; i < 50; i += 1) masks.push(0);
+  masks.push(INPUT.TIME_BONUS);
+  for (let i = 0; i < 20; i += 1) masks.push(0);
+  masks.push(INPUT.RIGHT);
+  for (let i = 0; i < 15; i += 1) masks.push(0);
+  for (const mask of masks) {
+    recorder.record(mask);
+    original.tick(mask);
+  }
+  assert.equal(original.state.time, 87);
+  assert.equal(original.state.timeState, 'Running');
+  assert.equal(original.state.field.timeLimit, 31);
+  assert.equal(original.state.steps, 1);
+
+  const snapshot = normalizeSave(recorder.snapshot({ levelIndex: 0, state: original.state }));
+  assert.ok(snapshot);
+  const restoredEngine = await bootEngine();
+  const restored = restoreSavedRun(restoredEngine, level, snapshot);
+  assert.deepEqual(restored, original.state);
+
+  const actionTick = findLastActionTick(recorder.runs);
+  assert.equal(actionTick, 71);
+  const undoneEngine = await bootEngine();
+  const undone = replayInputRuns(undoneEngine, level, {
+    seedHi,
+    seedLo,
+    runs: truncateInputRuns(recorder.runs, actionTick),
+  });
+  assert.equal(undone.timeState, 'Running');
+  assert.equal(undone.time, 71);
+  assert.equal(undone.field.timeLimit, 31);
+  assert.equal(undone.steps, 0);
 });
 
 test('restoring replays the exact tick inputs and resumes deterministically', async () => {
