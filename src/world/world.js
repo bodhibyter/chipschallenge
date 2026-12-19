@@ -157,6 +157,7 @@ export class World {
     this._lastMonsterSound = 0;
     this.tweens = [];
     this.particles = [];
+    this.effectMeshes = new Set();
     this.trauma = 0;
     this.lastFrame = null;
     this.dragging = false;
@@ -1973,6 +1974,12 @@ export class World {
       particle.sprite.material.dispose();
     }
     this.particles = [];
+    for (const mesh of this.effectMeshes) {
+      this.scene.remove(mesh);
+      mesh.geometry.dispose();
+      mesh.material.dispose();
+    }
+    this.effectMeshes.clear();
     this.tweens = [];
     this.trauma = 0;
   }
@@ -2176,11 +2183,13 @@ export class World {
     mesh.position.set(pos.x, y, pos.z);
     mesh.scale.setScalar(0.1);
     this.scene.add(mesh);
+    this.effectMeshes.add(mesh);
     this.schedule(duration, (t) => {
       const e = easeOutCubic(t);
       mesh.scale.setScalar(0.1 + e * maxScale);
       mat.opacity = 0.8 * (1 - t) * (1 - t);
     }, () => {
+      this.effectMeshes.delete(mesh);
       this.scene.remove(mesh);
       mesh.geometry.dispose();
       mat.dispose();
@@ -2692,10 +2701,12 @@ export class World {
     const dt = clamp((now - this.lastFrame) / 1000, 0, 0.05);
     this.lastFrame = now;
 
+    // Transient rings and particles keep fading and cleaning up even while a
+    // pause/win/death screen holds the rest of the world frozen.
+    this._updateTweens(dt);
+    this._updateParticles(dt);
     if (!this.paused) {
       this.time += dt;
-      this._updateTweens(dt);
-      this._updateParticles(dt);
       this._updateFeatureAnimations(dt);
       this._updateCamera(dt);
       if (this.stars) this.stars.rotation.y += dt * 0.004;
