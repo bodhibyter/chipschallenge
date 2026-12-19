@@ -24,6 +24,11 @@ const VIEW_BLOOM_STRENGTH = 0.36;
 const FOLLOW_VIEW_BLOOM_STRENGTH = 0.2;
 const KEY_LIGHT_INTENSITY = 2.45;
 const FOLLOW_KEY_LIGHT_INTENSITY = 1.8;
+// Distance multipliers for close-up follow and orthographic top-down framing.
+const FOLLOW_ZOOM_MIN = 0.5;
+const FOLLOW_ZOOM_MAX = 2.8;
+const TOP_ZOOM_MIN = 0.5;
+const TOP_ZOOM_MAX = 2.8;
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -610,16 +615,67 @@ export class World {
     if (this.keyLight) this.keyLight.intensity = reduceGlare ? FOLLOW_KEY_LIGHT_INTENSITY : KEY_LIGHT_INTENSITY;
   }
 
+  zoomScale(multiplier) {
+    if (!Number.isFinite(multiplier) || multiplier <= 0) return false;
+    if (this.topDown && !this.attract) {
+      this.topZoom = clamp(this.topZoom * multiplier, TOP_ZOOM_MIN, TOP_ZOOM_MAX);
+      return true;
+    }
+    if (this.follow && !this.attract) {
+      this.followZoom = clamp(this.followZoom * multiplier, FOLLOW_ZOOM_MIN, FOLLOW_ZOOM_MAX);
+      return true;
+    }
+    const maxDist = Math.max(24, this.defaultDist * 1.35, this.attractDist * 1.35);
+    this.camGoal.dist = clamp(this.camGoal.dist * multiplier, 5.5, maxDist);
+    this.zoomed = true;
+    return true;
+  }
+
+  zoomStatus() {
+    if (this.topDown && !this.attract) {
+      return { mode: this.follow ? 'follow' : 'top', percent: Math.round(100 / this.topZoom) };
+    }
+    if (this.follow && !this.attract) {
+      return { mode: 'follow', percent: Math.round(100 / this.followZoom) };
+    }
+    const base = this.defaultDist > 0 ? this.defaultDist : 1;
+    return { mode: 'board', percent: Math.round((base / this.camGoal.dist) * 100) };
+  }
+
   _bindInput() {
     const el = this.renderer.domElement;
+    const pointers = new Map();
+    let pinchDist = 0;
+    const getPinchDistance = () => {
+      const [a, b] = [...pointers.values()];
+      if (!a || !b) return 0;
+      return Math.hypot(a.x - b.x, a.y - b.y);
+    };
     const onDown = (event) => {
       if (event.button !== 0 && event.pointerType === 'mouse') return;
-      this.dragging = true;
-      this.lastPX = event.clientX;
-      this.lastPY = event.clientY;
+      pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      if (pointers.size === 1) {
+        this.dragging = true;
+        this.lastPX = event.clientX;
+        this.lastPY = event.clientY;
+        pinchDist = 0;
+      } else {
+        this.dragging = false;
+        pinchDist = getPinchDistance();
+      }
       try { el.setPointerCapture(event.pointerId); } catch { /* noop */ }
     };
     const onMove = (event) => {
+      const track = pointers.get(event.pointerId);
+      if (!track) return;
+      track.x = event.clientX;
+      track.y = event.clientY;
+      if (pointers.size >= 2) {
+        const dist = getPinchDistance();
+        if (pinchDist > 0 && dist > 0) this.zoomScale(pinchDist / dist);
+        pinchDist = dist;
+        return;
+      }
       if (!this.dragging) return;
       const dx = event.clientX - this.lastPX;
       const dy = event.clientY - this.lastPY;
@@ -630,24 +686,14 @@ export class World {
       this.camGoal.yaw -= dx * 0.006;
       this.camGoal.elev = clamp(this.camGoal.elev - dy * 0.0045, 0.45, 1.28);
     };
-    const onUp = () => {
-      this.dragging = false;
+    const onUp = (event) => {
+      pointers.delete(event.pointerId);
+      pinchDist = pointers.size >= 2 ? getPinchDistance() : 0;
+      if (pointers.size < 2) this.dragging = false;
     };
     const onWheel = (event) => {
       event.preventDefault();
-      if (this.topDown && !this.attract) {
-        // Scale the orthographic 2D framing around its current center.
-        this.topZoom = clamp(this.topZoom * Math.exp(event.deltaY * 0.0012), 0.55, 2.2);
-        return;
-      }
-      if (this.follow && !this.attract) {
-        // Auto-follow owns the framing; the wheel scales that close-up view.
-        this.followZoom = clamp(this.followZoom * Math.exp(event.deltaY * 0.0012), 0.68, 1.55);
-        return;
-      }
-      const maxDist = Math.max(24, this.defaultDist * 1.35, this.attractDist * 1.35);
-      this.camGoal.dist = clamp(this.camGoal.dist * Math.exp(event.deltaY * 0.0012), 5.5, maxDist);
-      this.zoomed = true;
+      this.zoomScale(Math.exp(event.deltaY * 0.0012));
     };
     el.addEventListener('pointerdown', onDown);
     el.addEventListener('pointermove', onMove);

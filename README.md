@@ -41,6 +41,7 @@ npm test           # WebAssembly rules tests, original-map catalog, full Lesson 
 | `V` | Reset camera to the full-board view (or recenter auto-follow) |
 | `F` | Toggle auto-follow view (zooms and pans with Chip) |
 | `O` | Toggle top-down 2D grid view (orthographic overhead camera) |
+| `[` / `]` | Zoom out / zoom in (follow, top-down, or 3D camera) |
 | Mouse drag / touch drag on canvas | Orbit camera (3D views) |
 | Mouse wheel / pinch | Zoom camera in 3D views or scale the framing in follow/top-down views |
 | `M` | Toggle sound |
@@ -82,7 +83,7 @@ That gives the browser port the full native rules: 60 Hz tick timing, input buff
 
 - Press `O` or use the **Top** action button to switch to a straight-down orthographic camera that renders the board as a flat, grid-aligned field of square tiles reminiscent of the original 2D Chip's Challenge.
 - On its own, top-down view fits the whole level inside the HUD margins. Combined with auto-follow (`F`), it becomes a scrolling 2D-style window that pans to Chip as the character moves — 3D perspective auto-follow remains available by turning top-down off.
-- The mouse wheel scales the 2D framing; `V` resets the framing and recenters the view. Dragging orbits only in the 3D views so the 2D grid stays aligned.
+- The mouse wheel, two-finger pinch, and `[` / `]` keys scale the 2D framing; `V` resets the zoom and recenters the view. Dragging orbits only in the 3D views so the 2D grid stays aligned.
 - The preference persists in `localStorage` (`chipspace.progress.v2`) as `topView`; title-screen attract mode keeps the 3D camera.
 
 ### Extra time
@@ -110,7 +111,7 @@ That gives the browser port the full native rules: 60 Hz tick timing, input buff
 ### Auto-follow view
 
 - Press `F` or use the **Follow** action button to toggle an auto-zooming camera that tracks Chip. While enabled, the camera frames the board around the character, smoothly panning and zooming in as they move, with extra distance on portrait screens so the view stays readable.
-- Mouse wheel or pinch scales the close-up follow framing instead of the full-board view; `V` recenters the follow camera and resets that scale. Dragging still orbits while following.
+- Mouse wheel, two-finger pinch, or `[` / `]` keys adjust the follow zoom from tight close-up through wide framing instead of changing the full-board view. The zoom is wider than before (0.5×–2.8× follow distance) and works in both perspective and top-down follow; `V` recenters the camera and resets the zoom. Dragging still orbits while following.
 - The setting is available from the title, briefing, HUD, and pause screens and persists in `localStorage` (`chipspace.progress.v2`) as `followView` so new levels and resumed runs keep it enabled. Disabling it returns the camera to the full-board framing.
 
 ## Project layout

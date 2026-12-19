@@ -39,6 +39,7 @@ const TICK_MS = 1000 / TICKS_PER_SECOND;
 const MAX_TICKS_PER_FRAME = 8;
 const WAIT_BEAT_MS = 220;
 const AUTOSAVE_INTERVAL_TICKS = 60;
+const ZOOM_STEP = 1.14;
 
 let engine = null;
 let world = null;
@@ -622,6 +623,18 @@ function toggleFollowView() {
   }
 }
 
+function adjustZoom(direction, { announce = true } = {}) {
+  if (!world) return false;
+  const factor = direction === 'in' ? 1 / ZOOM_STEP : ZOOM_STEP;
+  if (!world.zoomScale(factor)) return false;
+  if (announce && ui) {
+    const status = world.zoomStatus?.();
+    const label = status?.mode === 'follow' ? 'FOLLOW ZOOM' : status?.mode === 'top' ? 'TOP-DOWN ZOOM' : 'CAMERA ZOOM';
+    if (status) ui.toast(`${label} ${status.percent}%`, 'info', 1200);
+  }
+  return true;
+}
+
 function toggleTopView() {
   if (!world || !ui) return;
   const enabled = !progress.topView;
@@ -706,6 +719,11 @@ function handleKeyDown(event) {
       if (!event.repeat) addTimeBonus();
       return;
     }
+    if (event.code === 'BracketLeft' || key === '[' || event.code === 'BracketRight' || key === ']') {
+      event.preventDefault();
+      adjustZoom(key === ']' || event.code === 'BracketRight' ? 'in' : 'out', { announce: !event.repeat });
+      return;
+    }
     if (escape) {
       event.preventDefault();
       pauseGame();
@@ -763,6 +781,9 @@ function handleKeyDown(event) {
     } else if (key === 'o' || key === 'O') {
       event.preventDefault();
       toggleTopView();
+    } else if (event.code === 'BracketLeft' || key === '[' || event.code === 'BracketRight' || key === ']') {
+      event.preventDefault();
+      adjustZoom(key === ']' || event.code === 'BracketRight' ? 'in' : 'out', { announce: !event.repeat });
     } else if (key === 'm' || key === 'M') {
       event.preventDefault();
       toggleMute();
