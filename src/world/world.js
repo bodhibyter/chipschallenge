@@ -28,6 +28,13 @@ const FOLLOW_KEY_LIGHT_INTENSITY = 1.8;
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const lerp = (a, b, t) => a + (b - a) * t;
 
+// Engine events serialize grid positions as [x, y] pairs; accept both array
+// and object shapes so terrain updates and VFX always resolve to the tile.
+function eventPosition(pos) {
+  if (Array.isArray(pos)) return { x: pos[0], y: pos[1] };
+  return { x: pos?.x ?? 0, y: pos?.y ?? 0 };
+}
+
 function itemColors(item) {
   const name = String(item || '');
   if (name.includes('Chip')) return ['#ffc84a', '#35f2e2', '#fff8d8'];
@@ -1650,34 +1657,38 @@ export class World {
           break;
         }
         case 'SocketFilled': {
-          const point = this._worldPoint(ev.pos.x, ev.pos.y, 0.55);
+          const cell = eventPosition(ev.pos);
+          const point = this._worldPoint(cell.x, cell.y, 0.55);
           this.burst(point, ['#ffd15b', '#8cfff4', '#fff4c6'], 24, { speed: 1.7, size: 0.24 });
           this.ring(point, '#ffd15b', { maxScale: 1.25, duration: 440 });
           this.trauma = Math.max(this.trauma, 0.25);
           break;
         }
         case 'BombExplode': {
-          const point = this._worldPoint(ev.pos.x, ev.pos.y, 0.5);
+          const cell = eventPosition(ev.pos);
+          const point = this._worldPoint(cell.x, cell.y, 0.5);
           this.burst(point, ['#ff5a1e', '#ffb347', '#ffe6a3', '#d43b1e'], 34, { speed: 2.4, size: 0.28 });
           this.ring(point, '#ff9a4d', { maxScale: 1.8, duration: 520 });
           this.trauma = Math.max(this.trauma, 0.9);
           break;
         }
         case 'WaterSplash': {
-          const point = this._worldPoint(ev.pos.x, ev.pos.y, 0.35);
+          const cell = eventPosition(ev.pos);
+          const point = this._worldPoint(cell.x, cell.y, 0.35);
           this.burst(point, ['#58dcff', '#9dfaff', '#2b86d8'], 24, { speed: 1.8, size: 0.24, gravity: -1.8 });
           this.ring(point, '#58dcff', { maxScale: 1.25, duration: 440 });
           break;
         }
         case 'LockOpened': {
-          const point = this._worldPoint(ev.pos.x, ev.pos.y, 0.6);
+          const cell = eventPosition(ev.pos);
+          const point = this._worldPoint(cell.x, cell.y, 0.6);
           const colors = keyEventColors(ev.key);
           this.burst(point, colors, 18, { speed: 1.6, size: 0.23 });
           this.ring(point, colors[0], { maxScale: 1.2, duration: 420 });
           break;
         }
         case 'TerrainUpdated': {
-          const { x, y } = ev.pos;
+          const { x, y } = eventPosition(ev.pos);
           const idx = y * this.cols + x;
           const code = state.field.terrain[idx];
           this._setNativeTile(x, y, code, state);
@@ -1692,8 +1703,10 @@ export class World {
           break;
         }
         case 'EntityTeleport': {
-          const src = this._worldPoint(ev.source.x, ev.source.y, 0.32);
-          const dst = this._worldPoint(ev.destination.x, ev.destination.y, 0.4);
+          const sourceCell = eventPosition(ev.source);
+          const destinationCell = eventPosition(ev.destination);
+          const src = this._worldPoint(sourceCell.x, sourceCell.y, 0.32);
+          const dst = this._worldPoint(destinationCell.x, destinationCell.y, 0.4);
           this.ring(src, '#c58cff', { maxScale: 0.95, duration: 380 });
           this.ring(dst, '#8cfff4', { maxScale: 1.25, duration: 460 });
           this.burst(dst, ['#c58cff', '#8cfff4'], 14, { speed: 1.4, size: 0.2 });
