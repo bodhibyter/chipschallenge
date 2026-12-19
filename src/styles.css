@@ -2195,6 +2195,19 @@ kbd {
   }
 }
 
+@media (max-width: 1600px) {
+  .controls-help .help-drag {
+    display: none;
+  }
+}
+
+@media (max-width: 1400px) {
+  /* Keep the shortcut strip clear of the expanded action bar on narrower desktops. */
+  .controls-help {
+    bottom: 82px;
+  }
+}
+
 @media (max-width: 1020px) {
   .hud-sector {
     flex: 1 1 220px;
@@ -2202,10 +2215,6 @@ kbd {
   }
 
   #hud-sector-tagline {
-    display: none;
-  }
-
-  .controls-help .help-drag {
     display: none;
   }
 }
@@ -2381,6 +2390,7 @@ kbd {
   .action-btn .btn-label,
   .action-btn kbd,
   .action-btn--view,
+  .action-btn--top,
   .action-btn--save {
     display: none;
   }

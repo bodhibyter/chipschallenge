@@ -122,6 +122,7 @@ export class GameUI {
     this.callbacks = callbacks;
     this.muted = false;
     this.followEnabled = false;
+    this.topEnabled = false;
 
     this.titleScreen = el('title-screen');
     this.introScreen = el('intro-screen');
@@ -206,12 +207,14 @@ export class GameUI {
     this.btnPauseUndo = el('btn-pause-undo');
     this.btnPauseRetry = el('btn-pause-retry');
     this.btnPauseFollow = el('btn-pause-follow');
+    this.btnPauseTop = el('btn-pause-top');
     this.btnPauseSound = el('btn-pause-sound');
     this.btnPauseDeck = el('btn-pause-deck');
 
     this.btnHudRetry = el('btn-retry-hud');
     this.btnHudView = el('btn-view-hud');
     this.btnHudFollow = el('btn-follow-hud');
+    this.btnHudTop = el('btn-top-hud');
     this.btnHudSound = el('btn-sound-hud');
     this.btnHudSave = el('btn-save-hud');
     this.btnHudMenu = el('btn-menu-hud');
@@ -225,6 +228,7 @@ export class GameUI {
     this._bindTouch();
     this.setMuteUI(false);
     this.setFollowUI(false);
+    this.setTopUI(false);
   }
 
   _buildInventory() {
@@ -279,11 +283,13 @@ export class GameUI {
     bind(this.btnPauseUndo, () => this.callbacks.onPauseUndo?.());
     bind(this.btnPauseRetry, () => this.callbacks.onPauseRetry?.(), 'select');
     bind(this.btnPauseFollow, () => this.callbacks.onPauseFollow?.());
+    bind(this.btnPauseTop, () => this.callbacks.onPauseTop?.());
     bind(this.btnPauseSound, () => this.callbacks.onPauseSound?.());
     bind(this.btnPauseDeck, () => this.callbacks.onPauseDeck?.());
     bind(this.btnHudRetry, () => this.callbacks.onHudRetry?.(), 'select');
     bind(this.btnHudView, () => this.callbacks.onHudView?.());
     bind(this.btnHudFollow, () => this.callbacks.onHudFollow?.());
+    bind(this.btnHudTop, () => this.callbacks.onHudTop?.());
     bind(this.btnHudSound, () => this.callbacks.onHudSound?.());
     bind(this.btnHudSave, () => this.callbacks.onHudSave?.());
     bind(this.btnHudMenu, () => this.callbacks.onHudMenu?.());
@@ -659,6 +665,7 @@ export class GameUI {
     this.pauseMessage.textContent = `Move ${state.moves} held safely. Press Z to step back one move, K to save now, or return to levels and resume from the title screen.`;
     this.updateSoundLabels();
     this.updateFollowLabels();
+    this.updateTopLabels();
     this._focus(this.btnPauseResume);
   }
 
@@ -681,6 +688,25 @@ export class GameUI {
   setFollowUI(enabled) {
     this.followEnabled = Boolean(enabled);
     this.updateFollowLabels();
+  }
+
+  updateTopLabels() {
+    const on = this.topEnabled;
+    this.btnHudTop.classList.toggle('is-active', on);
+    this.btnHudTop.setAttribute('aria-pressed', String(on));
+    this.btnHudTop.setAttribute('aria-label', on ? 'Disable top-down 2D view' : 'Enable top-down 2D view');
+    this.btnHudTop.title = on ? 'Top-down 2D view: on (O)' : 'Top-down 2D view: off (O)';
+    const kbd = document.createElement('kbd');
+    kbd.textContent = 'O';
+    this.btnPauseTop.replaceChildren(document.createTextNode(`TOP VIEW: ${on ? 'ON' : 'OFF'} `), kbd);
+    this.btnPauseTop.classList.toggle('is-active', on);
+    this.btnPauseTop.setAttribute('aria-pressed', String(on));
+    this.btnPauseTop.setAttribute('aria-label', on ? 'Disable top-down 2D view' : 'Enable top-down 2D view');
+  }
+
+  setTopUI(enabled) {
+    this.topEnabled = Boolean(enabled);
+    this.updateTopLabels();
   }
 
   updateSoundLabels() {

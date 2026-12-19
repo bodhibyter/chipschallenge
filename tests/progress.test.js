@@ -38,3 +38,27 @@ test('auto-follow view preference defaults off and persists across sessions', ()
     delete globalThis.window;
   }
 });
+
+test('top-down view preference defaults off and persists across sessions', () => {
+  const initial = defaultProgress();
+  assert.equal(initial.topView, false);
+
+  const stored = installStorage();
+  try {
+    assert.equal(loadProgress().topView, false);
+
+    const progress = loadProgress();
+    progress.topView = true;
+    saveProgress(progress);
+    assert.equal(JSON.parse(stored.get(STORAGE_KEY)).topView, true);
+    assert.equal(loadProgress().topView, true);
+
+    stored.set(STORAGE_KEY, JSON.stringify({ unlocked: 3, completed: {}, muted: false, topView: false }));
+    assert.equal(loadProgress().topView, false);
+
+    stored.set(STORAGE_KEY, JSON.stringify({ unlocked: 3, completed: {}, muted: false }));
+    assert.equal(loadProgress().topView, false);
+  } finally {
+    delete globalThis.window;
+  }
+});

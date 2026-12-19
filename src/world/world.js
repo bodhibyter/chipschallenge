@@ -132,6 +132,9 @@ export class World {
     this.zoomed = false;
     this.follow = false;
     this.followZoom = 1;
+    this.topDown = false;
+    this.topZoom = 1;
+    this.topZoomPos = 1;
     this.portalOpen = false;
     this.portal = null;
     this.defaultDist = 12;
@@ -158,6 +161,11 @@ export class World {
 
     this.camera = new THREE.PerspectiveCamera(42, 1, 0.1, 200);
     this.camera.position.set(0, 11, 9);
+    // Overhead orthographic camera for the 2D-style top-down view.
+    this.topCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 200);
+    this.topCamera.position.set(0, 30, 0);
+    this.topCamera.up.set(0, 0, -1);
+    this.topCamera.lookAt(0, 0, 0);
 
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -595,8 +603,8 @@ export class World {
     this.composer.addPass(this.outputPass);
   }
 
-  _applyViewLighting(followActive) {
-    const reduceGlare = Boolean(followActive);
+  _applyViewLighting(followActive, topDownActive = false) {
+    const reduceGlare = Boolean(followActive || topDownActive);
     this.renderer.toneMappingExposure = reduceGlare ? FOLLOW_VIEW_EXPOSURE : VIEW_EXPOSURE;
     this.bloomPass.strength = reduceGlare ? FOLLOW_VIEW_BLOOM_STRENGTH : VIEW_BLOOM_STRENGTH;
     if (this.keyLight) this.keyLight.intensity = reduceGlare ? FOLLOW_KEY_LIGHT_INTENSITY : KEY_LIGHT_INTENSITY;
@@ -617,6 +625,8 @@ export class World {
       const dy = event.clientY - this.lastPY;
       this.lastPX = event.clientX;
       this.lastPY = event.clientY;
+      // The 2D overhead view stays grid-aligned; dragging orbits only in 3D.
+      if (this.topDown && !this.attract) return;
       this.camGoal.yaw -= dx * 0.006;
       this.camGoal.elev = clamp(this.camGoal.elev - dy * 0.0045, 0.45, 1.28);
     };
@@ -625,6 +635,11 @@ export class World {
     };
     const onWheel = (event) => {
       event.preventDefault();
+      if (this.topDown && !this.attract) {
+        // Scale the orthographic 2D framing around its current center.
+        this.topZoom = clamp(this.topZoom * Math.exp(event.deltaY * 0.0012), 0.55, 2.2);
+        return;
+      }
       if (this.follow && !this.attract) {
         // Auto-follow owns the framing; the wheel scales that close-up view.
         this.followZoom = clamp(this.followZoom * Math.exp(event.deltaY * 0.0012), 0.68, 1.55);
@@ -1527,6 +1542,8 @@ export class World {
     this.rows = state.field.height;
     this.zoomed = false;
     this.followZoom = 1;
+    this.topZoom = 1;
+    this.topZoomPos = 1;
     this.attract = attract;
     this.definition = definition;
 
@@ -1560,7 +1577,8 @@ export class World {
     this.defaultDist = this._fitCameraDistance();
     this.attractDist = clamp(Math.max(this.cols, this.rows) * 0.7 + 2.8, 12.5, 19);
     const followActive = !attract && this.follow && this.playerRoot;
-    this._applyViewLighting(followActive);
+    const topActive = !attract && this.topDown;
+    this._applyViewLighting(followActive, topActive);
     let startDist = this.defaultDist;
     if (attract) startDist = this.attractDist;
     else if (followActive) startDist = this._followDistance();
@@ -1572,6 +1590,7 @@ export class World {
       this.camTargetGoal.set(0, 0.25, 0);
     }
     this.camTarget.copy(this.camTargetGoal);
+    if (topActive) this._syncTopCamera();
 
     this.autoOrbit = attract;
     this.trauma = 0;
@@ -1810,6 +1829,8 @@ export class World {
     this.rows = state.rows;
     this.zoomed = false;
     this.followZoom = 1;
+    this.topZoom = 1;
+    this.topZoomPos = 1;
     this.attract = attract;
 
     this.visuals = new Map();
@@ -1842,7 +1863,8 @@ export class World {
     this.defaultDist = this._fitCameraDistance();
     this.attractDist = clamp(this.cols * 0.82 + 2.8, 12.5, 16.5);
     const followActive = !attract && this.follow && this.playerRoot;
-    this._applyViewLighting(followActive);
+    const topActive = !attract && this.topDown;
+    this._applyViewLighting(followActive, topActive);
     let startDist = this.defaultDist;
     if (attract) startDist = this.attractDist;
     else if (followActive) startDist = this._followDistance();
@@ -1855,6 +1877,7 @@ export class World {
       this.camTargetGoal.set(0, 0.25, 0);
     }
     this.camTarget.copy(this.camTargetGoal);
+    if (topActive) this._syncTopCamera();
 
     this.autoOrbit = attract;
     this.trauma = 0;
@@ -1920,15 +1943,43 @@ export class World {
     return Math.min(this.defaultDist, clamp(this.defaultDist * 0.58, 6.2, 8.4) * aspectBoost);
   }
 
+  _syncTopCamera() {
+    if (!this.cols || !this.rows) return;
+    const aspect = Math.max(0.2, this.camera.aspect || 1.6);
+    const followActive = this.follow && !this.attract && this.playerRoot;
+    let halfH;
+    if (followActive) {
+      // A scrolling window of roughly 10x6 tiles, like the original 2D view.
+      const aspectBoost = clamp(Math.sqrt(1.6 / aspect), 1, 1.8);
+      halfH = 3.1 * aspectBoost;
+    } else {
+      // Fit the whole board inside the HUD margins using true top-down tiles.
+      const boardHalfH = this.rows / 2 + 0.35;
+      const boardHalfW = this.cols / 2 + 0.35;
+      halfH = Math.max(boardHalfH / 0.78, boardHalfW / (aspect * 0.9));
+    }
+    halfH *= this.topZoomPos;
+    const halfW = halfH * aspect;
+    this.topCamera.left = -halfW;
+    this.topCamera.right = halfW;
+    this.topCamera.top = halfH;
+    this.topCamera.bottom = -halfH;
+    this.topCamera.updateProjectionMatrix();
+    this.topCamera.position.set(this.camTarget.x, 30, this.camTarget.z);
+    this.topCamera.up.set(0, 0, -1);
+    this.topCamera.lookAt(this.camTarget.x, 0, this.camTarget.z);
+    this.topCamera.updateMatrixWorld();
+  }
+
   setFollowMode(enabled) {
     this.follow = Boolean(enabled);
     if (this.follow) this.followZoom = 1;
     this.zoomed = false;
     if (this.attract || !this.cols || !this.rows) {
-      this._applyViewLighting(false);
+      this._applyViewLighting(false, false);
       return;
     }
-    this._applyViewLighting(this.follow);
+    this._applyViewLighting(this.follow, this.topDown);
     this.camGoal.dist = this.follow ? this._followDistance() : this.defaultDist;
     if (this.follow && this.playerRoot) {
       this.camTargetGoal.set(this.playerRoot.position.x, 0.42, this.playerRoot.position.z);
@@ -1937,11 +1988,34 @@ export class World {
     }
   }
 
+  setTopDown(enabled) {
+    this.topDown = Boolean(enabled);
+    if (this.topDown) {
+      this.topZoom = 1;
+      this.topZoomPos = 1;
+      this.zoomed = false;
+    }
+    const topActive = this.topDown && !this.attract && Boolean(this.cols && this.rows);
+    const followActive = this.follow && !this.attract && Boolean(this.playerRoot);
+    this._applyViewLighting(followActive, topActive);
+    if (!topActive) return;
+    this.trauma = 0;
+    if (followActive && this.playerRoot) {
+      this.camTargetGoal.set(this.playerRoot.position.x, 0.42, this.playerRoot.position.z);
+    } else {
+      this.camTargetGoal.set(0, 0.25, 0);
+    }
+    this.camTarget.copy(this.camTargetGoal);
+    this._syncTopCamera();
+  }
+
   resetView() {
     this.camGoal.yaw = 0.27;
     this.camGoal.elev = 0.94;
     this.zoomed = false;
     this.followZoom = 1;
+    this.topZoom = 1;
+    this.topZoomPos = 1;
     if (this.cols && this.rows) this.defaultDist = this._fitCameraDistance();
     if (this.attract) {
       this.camGoal.dist = this.attractDist;
@@ -1955,6 +2029,7 @@ export class World {
       this.camGoal.dist = this.defaultDist;
       this.camTargetGoal.set(0, 0.25, 0);
     }
+    if (this.topDown && !this.attract) this._syncTopCamera();
   }
 
   resize() {
@@ -1968,6 +2043,7 @@ export class World {
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
 
+    if (this.topDown && !this.attract && this.cols && this.rows) this._syncTopCamera();
     if (this.cols && this.rows && !this.autoOrbit) {
       this.defaultDist = this._fitCameraDistance();
       if (!this.zoomed && !this.follow) this.camGoal.dist = this.defaultDist;
@@ -2480,6 +2556,19 @@ export class World {
       this.camGoal.yaw += dt * (this.reduceMotion ? 0.022 : 0.075);
     }
     const followActive = this.follow && !this.attract && this.playerRoot;
+    if (this.topDown && !this.attract) {
+      if (followActive) {
+        this.camTargetGoal.set(this.playerRoot.position.x, 0.42, this.playerRoot.position.z);
+      } else {
+        this.camTargetGoal.set(0, 0.25, 0);
+      }
+      const topK = 1 - Math.exp(-dt * (followActive ? 8.5 : 5.5));
+      this.camTarget.lerp(this.camTargetGoal, topK);
+      const zoomK = 1 - Math.exp(-dt * 6.5);
+      this.topZoomPos = lerp(this.topZoomPos, this.topZoom, zoomK);
+      this._syncTopCamera();
+      return;
+    }
     if (followActive) {
       this.camGoal.dist = this._followDistance() * this.followZoom;
       this.camTargetGoal.set(this.playerRoot.position.x, 0.42, this.playerRoot.position.z);
@@ -2567,6 +2656,7 @@ export class World {
       if (this.motes) this.motes.rotation.y += dt * 0.012;
     }
 
+    this.renderPass.camera = (this.topDown && !this.attract) ? this.topCamera : this.camera;
     this.composer.render();
   }
 

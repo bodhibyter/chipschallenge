@@ -3,7 +3,7 @@ import { LEVEL_COUNT } from './levels.js';
 const STORAGE_KEY = 'chipspace.progress.v2';
 
 export function defaultProgress() {
-  return { unlocked: 0, completed: {}, muted: false, followView: false };
+  return { unlocked: 0, completed: {}, muted: false, followView: false, topView: false };
 }
 
 export function loadProgress() {
@@ -32,7 +32,10 @@ export function loadProgress() {
         };
       }
     }
-    return { unlocked, completed, muted: Boolean(parsed.muted), followView: Boolean(parsed.followView) };
+    return {
+      unlocked, completed, muted: Boolean(parsed.muted),
+      followView: Boolean(parsed.followView), topView: Boolean(parsed.topView),
+    };
   } catch {
     return fallback;
   }

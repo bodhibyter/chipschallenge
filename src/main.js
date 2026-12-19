@@ -622,6 +622,20 @@ function toggleFollowView() {
   }
 }
 
+function toggleTopView() {
+  if (!world || !ui) return;
+  const enabled = !progress.topView;
+  progress.topView = enabled;
+  saveProgress(progress);
+  world.setTopDown(enabled);
+  ui.setTopUI(enabled);
+  if (mode === 'playing' || mode === 'paused') {
+    ui.toast(enabled ? 'TOP-DOWN VIEW ON · 2D GRID' : 'TOP-DOWN VIEW OFF', enabled ? 'good' : 'info', 1800);
+  } else {
+    ui.toast(enabled ? 'TOP-DOWN VIEW ON' : 'TOP-DOWN VIEW OFF', 'info', 1600);
+  }
+}
+
 function gameFrame(now) {
   requestAnimationFrame(gameFrame);
   if (!world || !engine || !engine.state) return;
@@ -713,6 +727,11 @@ function handleKeyDown(event) {
       toggleFollowView();
       return;
     }
+    if (key === 'o' || key === 'O') {
+      event.preventDefault();
+      toggleTopView();
+      return;
+    }
     if (key === 'k' || key === 'K') {
       event.preventDefault();
       saveCurrentRun({ announce: true, checkpoint: true });
@@ -741,6 +760,9 @@ function handleKeyDown(event) {
     } else if (key === 'f' || key === 'F') {
       event.preventDefault();
       toggleFollowView();
+    } else if (key === 'o' || key === 'O') {
+      event.preventDefault();
+      toggleTopView();
     } else if (key === 'm' || key === 'M') {
       event.preventDefault();
       toggleMute();
@@ -759,6 +781,9 @@ function handleKeyDown(event) {
     } else if (key === 'f' || key === 'F') {
       event.preventDefault();
       toggleFollowView();
+    } else if (key === 'o' || key === 'O') {
+      event.preventDefault();
+      toggleTopView();
     } else if (key === 'm' || key === 'M') {
       toggleMute();
     }
@@ -775,6 +800,9 @@ function handleKeyDown(event) {
     } else if (key === 'f' || key === 'F') {
       event.preventDefault();
       toggleFollowView();
+    } else if (key === 'o' || key === 'O') {
+      event.preventDefault();
+      toggleTopView();
     }
     return;
   }
@@ -829,6 +857,7 @@ function boot() {
     onHudRetry() { retryAttempt(); },
     onHudView() { world.resetView(); ui.toast('CAMERA RECENTERED', 'info', 1600); },
     onHudFollow() { toggleFollowView(); },
+    onHudTop() { toggleTopView(); },
     onHudSound() { toggleMute(); },
     onHudSave() { saveCurrentRun({ announce: true, checkpoint: true }); },
     onHudMenu() { pauseGame(); },
@@ -842,6 +871,7 @@ function boot() {
     onPauseUndo() { undoStep(); },
     onPauseRetry() { retryAttempt(); },
     onPauseFollow() { toggleFollowView(); },
+    onPauseTop() { toggleTopView(); },
     onPauseSound() { toggleMute(); },
     onPauseDeck() { backToTitle({ focus: true }); },
     onTouchMove(dir) {
@@ -859,6 +889,8 @@ function boot() {
   world = new World(stageEl, { reduceMotion });
   world.setFollowMode(Boolean(progress.followView));
   ui.setFollowUI(Boolean(progress.followView));
+  world.setTopDown(Boolean(progress.topView));
+  ui.setTopUI(Boolean(progress.topView));
   world.setSoundHook((name) => {
     unlockAudio();
     playHookSound(name);

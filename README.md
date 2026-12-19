@@ -40,8 +40,9 @@ npm test           # WebAssembly rules tests, original-map catalog, full Lesson 
 | `K` | Save a checkpoint of the current run |
 | `V` | Reset camera to the full-board view (or recenter auto-follow) |
 | `F` | Toggle auto-follow view (zooms and pans with Chip) |
-| Mouse drag / touch drag on canvas | Orbit camera |
-| Mouse wheel / pinch | Zoom camera (scales the close-up in auto-follow mode) |
+| `O` | Toggle top-down 2D grid view (orthographic overhead camera) |
+| Mouse drag / touch drag on canvas | Orbit camera (3D views) |
+| Mouse wheel / pinch | Zoom camera in 3D views or scale the framing in follow/top-down views |
 | `M` | Toggle sound |
 | `Esc` | Pause menu / return to briefing |
 | `Enter` | Start level / confirm / advance from win screen |
@@ -76,6 +77,13 @@ That gives the browser port the full native rules: 60 Hz tick timing, input buff
   - Suction boots stop force-floor sliding.
 - **Monsters** — bugs, fireballs, pink balls, tanks, gliders, teeth, walkers, blobs, paramecia, and thieves follow their original movement rules and timing.
 - **Warp pads** — teleport pairs move Chip around the board; connections follow the level's original routing.
+
+### Top-down view
+
+- Press `O` or use the **Top** action button to switch to a straight-down orthographic camera that renders the board as a flat, grid-aligned field of square tiles reminiscent of the original 2D Chip's Challenge.
+- On its own, top-down view fits the whole level inside the HUD margins. Combined with auto-follow (`F`), it becomes a scrolling 2D-style window that pans to Chip as the character moves — 3D perspective auto-follow remains available by turning top-down off.
+- The mouse wheel scales the 2D framing; `V` resets the framing and recenters the view. Dragging orbits only in the 3D views so the 2D grid stays aligned.
+- The preference persists in `localStorage` (`chipspace.progress.v2`) as `topView`; title-screen attract mode keeps the 3D camera.
 
 ### Extra time
 
@@ -126,14 +134,14 @@ tests/helpers.js          WebAssembly boot + test helpers
 tests/engine.test.js      Rules tests: chips, sockets, keys, green locks, hazards, time limit
 tests/levels.test.js      Catalog integrity, all-level load check, Lesson 1 walkthrough
 tests/save.test.js        Recorder replay, undo prefix stepping, saved-state list, checkpoints/autosave, migration, tamper rejection
-tests/progress.test.js    Auto-follow preference default and persistence
+tests/progress.test.js    Auto-follow and top-down preference defaults and persistence
 ```
 
 ### Design notes
 
 - **Simulation matches original timing.** The browser wrapper feeds key pulses into the compiled core each 60 Hz tick and mirrors the resulting state into Three.js.
 - **All 149 maps are loaded through the original DTO format.** Each map keeps the raw chipdx `LevelDto` shape rather than translating terrain into a custom JS engine.
-- **Camera framing is aspect-aware.** Gameplay computes a fit distance from the board bounds and current aspect ratio so the whole level stays visible around the HUD; the title screen keeps a closer atmospheric crop. Optional auto-follow tracks Chip's live position and scales the distance to the character and viewport, while manual orbit and zoom still work; `V` returns to the fit — or follow — view.
+- **Camera framing is aspect-aware.** Gameplay computes a fit distance from the board bounds and current aspect ratio so the whole level stays visible around the HUD; the title screen keeps a closer atmospheric crop. Optional auto-follow tracks Chip's live position and scales the distance to the character and viewport, while manual orbit and zoom still work; `V` returns to the fit — or follow — view. Top-down view swaps in an orthographic overhead camera with board-fit or scrolling 2D follow framing, keeping the 2D grid axis-aligned.
 - **Graceful fallbacks.** WebAssembly initialization failure shows a fatal message instead of a blank page; unavailable `localStorage` falls back to in-memory progress; reduced-motion preference lowers camera drift and animation intensity.
 
 ## Credits and license
