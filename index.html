@@ -10,8 +10,8 @@
       content="CHIPSPACE 3D — a browser recreation of Chip's Challenge with all 149 original Chip's Challenge levels rendered in 3D. Collect chips, crack locks, survive hazards, and find the exit portal."
     />
     <title>CHIPSPACE 3D — Chip's Challenge in 3D</title>
-    <script type="module" crossorigin src="./assets/index-YlimH7cE.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-Ul3Z4jtd.css">
+    <script type="module" crossorigin src="./assets/index-D3imrewh.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-C4abp0_n.css">
   </head>
   <body>
     <svg class="svg-sprite" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -45,6 +45,11 @@
           <path d="M4 8.5V4h4.5M15.5 4H20v4.5M20 15.5V20h-4.5M8.5 20H4v-4.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
           <circle cx="12" cy="12" r="3.4" fill="none" stroke="currentColor" stroke-width="1.7" />
           <circle cx="12" cy="12" r="1.3" fill="currentColor" />
+        </symbol>
+        <symbol id="i-top" viewBox="0 0 24 24">
+          <rect x="4" y="4" width="16" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="1.7" />
+          <path d="M12 4v16M4 12h16" fill="none" stroke="currentColor" stroke-width="1.5" />
+          <rect x="8" y="8" width="4" height="4" fill="currentColor" />
         </symbol>
         <symbol id="i-save" viewBox="0 0 24 24">
           <path d="M5 4.5h10.6l3.4 3.5v11.5H5Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" />
@@ -132,6 +137,7 @@
         <span class="help-group"><kbd>Z</kbd> <em>UNDO</em></span>
         <span class="help-group"><kbd>K</kbd> <em>SAVE</em></span>
         <span class="help-group"><kbd>F</kbd> <em>FOLLOW</em></span>
+        <span class="help-group"><kbd>O</kbd> <em>TOP</em></span>
         <span class="help-group help-drag">DRAG TO ORBIT · SCROLL TO ZOOM</span>
       </aside>
 
@@ -144,6 +150,9 @@
         </button>
         <button id="btn-follow-hud" class="action-btn action-btn--follow" type="button" title="Auto-follow view: off (F)" aria-label="Enable auto-follow view" aria-pressed="false">
           <svg class="icon"><use href="#i-follow" /></svg><span class="btn-label">FOLLOW</span><kbd>F</kbd>
+        </button>
+        <button id="btn-top-hud" class="action-btn action-btn--top" type="button" title="Top-down 2D view: off (O)" aria-label="Enable top-down view" aria-pressed="false">
+          <svg class="icon"><use href="#i-top" /></svg><span class="btn-label">TOP</span><kbd>O</kbd>
         </button>
         <button id="btn-sound-hud" class="action-btn" type="button" title="Toggle sound (M)" aria-label="Toggle sound">
           <svg class="icon icon-sound"><use id="sound-icon-use" href="#i-sound" /></svg><span class="btn-label" id="sound-btn-label">SOUND</span><kbd>M</kbd>
@@ -255,6 +264,7 @@
                 <span><kbd>R</kbd> retry</span>
                 <span><kbd>V</kbd> reset view</span>
                 <span><kbd>F</kbd> auto view</span>
+                <span><kbd>O</kbd> top view</span>
                 <span><kbd>ESC</kbd> pause</span>
               </div>
             </aside>
@@ -372,6 +382,7 @@
             <button id="btn-pause-undo" class="btn btn--ghost btn--block" type="button">UNDO LAST STEP <kbd>Z</kbd></button>
             <button id="btn-pause-retry" class="btn btn--ghost btn--block" type="button">RETRY LEVEL <kbd>R</kbd></button>
             <button id="btn-pause-follow" class="btn btn--ghost btn--block" type="button" aria-pressed="false">AUTO VIEW: OFF <kbd>F</kbd></button>
+            <button id="btn-pause-top" class="btn btn--ghost btn--block" type="button" aria-pressed="false">TOP VIEW: OFF <kbd>O</kbd></button>
             <button id="btn-pause-sound" class="btn btn--ghost btn--block" type="button">SOUND: ON <kbd>M</kbd></button>
             <button id="btn-pause-deck" class="btn btn--ghost btn--block" type="button">SAVE &amp; BACK TO LEVELS</button>
           </div>
@@ -382,6 +393,7 @@
             <span><kbd>K</kbd> save run</span>
             <span><kbd>V</kbd> reset camera</span>
             <span><kbd>F</kbd> auto view</span>
+            <span><kbd>O</kbd> top view</span>
             <span>DRAG TO ORBIT · SCROLL TO ZOOM</span>
           </div>
         </div>
