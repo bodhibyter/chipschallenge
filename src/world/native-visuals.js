@@ -282,9 +282,10 @@ export function buildNativeTile(host, visual, terrainName, x, y, state) {
     case 'RealBlueWall':
     case 'FakeBlueWall': {
       addBaseFloor(host, g, x, y);
+      // Use the panel only for the body; reusing the same sized mesh for the
+      // body, trim, and cap caused coplanar faces to z-fight and distort.
       addWallShape(host, g, mats.blueWall, mats.blueWallTrim, mats.blueWallTrim, {
-        geo: geo.bluePanel, trimGeo: geo.bluePanel, capGeo: geo.bluePanel,
-        bodyY: 0.5, trimY: 0.96, capY: 1.01,
+        geo: geo.bluePanel, bodyY: 0.5, trimY: 0.96, capY: 1.01,
       });
       const glow = addGlow(host, visual, g, '#5cb8ff', 0.42, 1.15, 0.6);
       addAnimation(visual, (t) => {
